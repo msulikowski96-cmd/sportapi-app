@@ -427,7 +427,7 @@ async function tmSeason() {
       status: g.isFinished ? "finished" : g.isLive ? "inprogress" : "notstarted",
       home: g.score?.home ?? null, away: g.score?.away ?? null, live: g.isLive && !g.isFinished ? estMinute(Math.floor(Date.parse(g.baseDetails?.date?.dateTimeUTC) / 1000)) : null,
     }));
-    CS().tmMem = { tm: true, matches, stale: false, at: Date.now() };
+    CS().tmMem = { tm: true, comp: comp(), matches, stale: false, at: Date.now() };
     return CS().tmMem;
   } catch (e) {
     CS().tmFailUntil = Date.now() + 2 * 60000;
@@ -935,13 +935,29 @@ async function previewPage(matchId) {
 // log(oczekiwane gole) = poziom + przewaga gospodarza + atak − obrona rywala + γ·(wartość kadry − wartość kadry rywala)
 // Siły ataku/obrony ściągane do zera (ridge), więc przy małej liczbie meczów decyduje wartość kadry (top 18, Transfermarkt).
 // parametry dobrane testem wstecznym (sezon 2026/27, 4 rozgrywki, ~350 meczów) pod najlepszą kalibrację prawdopodobieństw
-const TP0 = { ridge: 30, rho: -0.05, decay: 0.004, g0: 0.25, gs: 100 }; // domyślne; serwer sam je dostraja (patrz „uczenie modelu” niżej)
+const TP0 = { ridge: 30, rho: -0.05, decay: 0.004, g0: 0.25, gs: 100, wx: 0, wr: 0 }; // wx: udział jakości okazji (strzały) w sile drużyn, wr: wpływ dni odpoczynku // domyślne; serwer sam je dostraja (patrz „uczenie modelu” niżej)
 let TP = { ...TP0 }, CAL = { a: 1, bx: 0 }, PVER = 0; // aktualne parametry, kalibracja prawdopodobieństw, wersja (unieważnia pamięć podręczną)
+// ---- dodatkowe cechy modelu: jakość okazji (strzały) i dni odpoczynku; włączane tylko, gdy test wsteczny pokazuje poprawę ----
+let RESTC = { key: "", map: new Map() };
+function restMap() { // terminy rozegranych meczów każdej drużyny we wszystkich rozgrywkach (te same id klubów)
+  const ms = Object.values(STATE).flatMap((s) => (s.tmMem?.matches || []).filter((m) => m.status === "finished" && m.timestamp)), key = String(ms.length);
+  if (RESTC.key !== key) {
+    const map = new Map();
+    for (const m of ms) for (const t of [m.home_team.team_id, m.away_team.team_id]) (map.get(t) || map.set(t, []).get(t)).push(m.timestamp);
+    for (const a of map.values()) a.sort((x, y) => x - y);
+    RESTC = { key, map };
+  }
+  return RESTC.map;
+}
+function restDays(team, ts) { const a = restMap().get(team); if (!a) return 5; let prev = null; for (const x of a) { if (x >= ts - 3600) break; prev = x; } return prev == null ? 7 : Math.min(7, (ts - prev) / 86400); }
+const restDr = (h, a, ts) => Math.max(-4, Math.min(4, restDays(h, ts) - restDays(a, ts))) / 4; // przewaga wypoczęcia gospodarza w skali -1..1
+function xgSide(st) { const g = st?.goalStatistics; return g && g.totalShotAttempts != null ? lvXg({ sot: g.onTargetShotAttempts, off: g.offTargetShotAttempts, blk: g.blockedShotAttempts, corners: st.setPieceStatistics?.cornersTaken }) : null; }
 function tipData(season) {
   const mv = new Map();
   for (const m of season.matches) for (const t of [m.home_team, m.away_team]) if (t.mv18) mv.set(t.team_id, t.mv18);
   const done = season.matches.filter((m) => m.status === "finished" && m.home != null && m.away != null && m.timestamp)
-    .map((m) => ({ h: m.home_team.team_id, a: m.away_team.team_id, gh: m.home, ga: m.away, t: m.timestamp }));
+    .map((m) => { const g = CS().GAMES.map.get(String(m.match_id)), xh = xgSide(g?.home?.st), xa = xgSide(g?.away?.st), h = m.home_team.team_id, a = m.away_team.team_id;
+      return { h, a, gh: m.home, ga: m.away, t: m.timestamp, xh: xh != null && xa != null ? xh : null, xa: xh != null && xa != null ? xa : null, dr: restDr(h, a, m.timestamp) }; });
   return { mv, done };
 }
 function fitTips(done, mv, asOf) {
@@ -951,8 +967,10 @@ function fitTips(done, mv, asOf) {
   const z = lmv.map((x) => (x == null ? 0 : (x - mean) / sd));
   const att = new Float64Array(N), def = new Float64Array(N);
   let mu = Math.log(1.3), h = 0.2, g = TP.g0;
-  const ms = done.map((m) => ({ i: ix.get(m.h), j: ix.get(m.a), gh: m.gh, ga: m.ga, w: Math.exp(-TP.decay * Math.max(0, (asOf - m.t) / 86400)) }));
-  const lam = (m) => { const dz = z[m.i] - z[m.j]; return [Math.exp(mu + h + att[m.i] - def[m.j] + g * dz), Math.exp(mu + att[m.j] - def[m.i] - g * dz), dz]; };
+  const xd = done.filter((m) => m.xh != null), sG = xd.reduce((a, m) => a + m.gh + m.ga, 0), sX = xd.reduce((a, m) => a + m.xh + m.xa, 0), xs = xd.length >= 20 && sX > 0 ? sG / sX : 0, wx = xs ? TP.wx : 0;
+  const ms = done.map((m) => ({ i: ix.get(m.h), j: ix.get(m.a), dr: m.dr || 0, w: Math.exp(-TP.decay * Math.max(0, (asOf - m.t) / 86400)),
+    gh: wx && m.xh != null ? (1 - wx) * m.gh + wx * m.xh * xs : m.gh, ga: wx && m.xh != null ? (1 - wx) * m.ga + wx * m.xa * xs : m.ga }));
+  const lam = (m) => { const dz = z[m.i] - z[m.j], o = TP.wr * m.dr; return [Math.exp(mu + h + att[m.i] - def[m.j] + g * dz + o), Math.exp(mu + att[m.j] - def[m.i] - g * dz - o), dz]; };
   // kroki Newtona po kolei dla grup parametrów (poziom, przewaga gospodarza, wpływ kadry, ataki, obrony) – zbiega się stabilnie
   if (ms.length) for (let it = 0; it < 40; it++) {
     let G = 0, H = 0;
@@ -966,10 +984,10 @@ function fitTips(done, mv, asOf) {
     for (const m of ms) { const [lh, la] = lam(m); gD[m.j] -= m.w * (m.gh - lh); hD[m.j] += m.w * lh; gD[m.i] -= m.w * (m.ga - la); hD[m.i] += m.w * la; }
     for (let k = 0; k < N; k++) def[k] += (gD[k] - TP.ridge * def[k]) / (hD[k] + TP.ridge);
   }
-  const P = (hid, aid, raw) => {
+  const P = (hid, aid, raw, dr = 0) => {
     const i = ix.get(hid), j = ix.get(aid), zi = i == null ? 0 : z[i], zj = j == null ? 0 : z[j];
     const ai = i == null ? 0 : att[i], aj = j == null ? 0 : att[j], di = i == null ? 0 : def[i], dj = j == null ? 0 : def[j];
-    const lh = Math.exp(mu + h + ai - dj + g * (zi - zj)), la = Math.exp(mu + aj - di - g * (zi - zj));
+    const lh = Math.exp(mu + h + ai - dj + g * (zi - zj) + TP.wr * dr), la = Math.exp(mu + aj - di - g * (zi - zj) - TP.wr * dr);
     const r = scoreProbs(lh, la); return raw ? r : applyCal(r);
   };
   const rating = (id) => { const i = ix.get(id); return i == null ? null : { att: att[i], def: def[i], z: z[i] }; };
@@ -1002,12 +1020,12 @@ function applyCal(r) {
 }
 const outcome = (a, b) => (a > b ? "1" : a < b ? "2" : "X");
 function tipModel(season) { // model na wszystkich zakończonych meczach (pamięć do zmiany liczby meczów)
-  const st = CS(), { mv, done } = tipData(season), key = PVER + ":" + done.length + ":" + mv.size;
+  const st = CS(), { mv, done } = tipData(season), key = PVER + ":" + done.length + ":" + mv.size + ":" + CS().GAMES.map.size + ":" + RESTC.key;
   if (st.TIPM?.key !== key) st.TIPM = { key, m: fitTips(done, mv, Math.floor(Date.now() / 1000)) };
   return st.TIPM.m;
 }
 function tipBacktest(season) { // test wsteczny: każdą kolejkę typuje model znający tylko wcześniejsze mecze
-  const st = CS(), { mv, done } = tipData(season), key = PVER + ":" + done.length + ":" + mv.size;
+  const st = CS(), { mv, done } = tipData(season), key = PVER + ":" + done.length + ":" + mv.size + ":" + CS().GAMES.map.size + ":" + RESTC.key;
   if (st.TIPB?.key === key) return st.TIPB.v;
   const byRound = new Map();
   for (const m of season.matches) { const r = roundNo(m.round); if (!r || m.status !== "finished" || m.home == null) continue; (byRound.get(r) || byRound.set(r, []).get(r)).push(m); }
@@ -1018,7 +1036,7 @@ function tipBacktest(season) { // test wsteczny: każdą kolejkę typuje model z
     const model = fitTips(done.filter((d) => d.t < start - 3600), mv, start);
     let rn = 0, rh = 0;
     for (const m of ms) {
-      const p = model.P(m.home_team.team_id, m.away_team.team_id), o = outcome(m.home, m.away);
+      const p = model.P(m.home_team.team_id, m.away_team.team_id, false, restDr(m.home_team.team_id, m.away_team.team_id, m.timestamp)), o = outcome(m.home, m.away);
       n++; rn++; if (p.pick === o) { hit++; rh++; } if (p.score[0] === m.home && p.score[1] === m.away) exact++;
       for (const [side, tm] of [["1", m.home_team], ["2", m.away_team]]) { // statystyka trafności per drużyna
         const t = teams.get(tm.team_id) || teams.set(tm.team_id, { n: 0, hit: 0, exact: 0, favN: 0, favHit: 0, undN: 0, undHit: 0, list: [] }).get(tm.team_id);
@@ -1070,7 +1088,7 @@ async function syncTips() { // zapis typów na najbliższe 7 dni + rozliczenie z
   const up = season.matches.filter((m) => m.status === "notstarted" && m.timestamp > now + TIP_FREEZE && m.timestamp < now + TIP_HORIZON);
   let saved = 0, settled = 0;
   for (const m of up) {
-    const p = model.P(m.home_team.team_id, m.away_team.team_id);
+    const p = model.P(m.home_team.team_id, m.away_team.team_id, false, restDr(m.home_team.team_id, m.away_team.team_id, m.timestamp));
     await sql(`INSERT INTO ai_tips (comp, match_id, round, kickoff, home, away, home_id, away_id, p_home, p_draw, p_away, pick, xg_home, xg_away, score_h, score_a)
       VALUES ($1,$2,$3,to_timestamp($4),$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
       ON CONFLICT (comp, match_id) DO UPDATE SET kickoff = EXCLUDED.kickoff, p_home = EXCLUDED.p_home, p_draw = EXCLUDED.p_draw, p_away = EXCLUDED.p_away, pick = EXCLUDED.pick,
@@ -1105,7 +1123,7 @@ function tipFor(m, model, stored) { // typ do pokazania przy meczu: zapisany (za
   if (s) return { p1: s.p_home, px: s.p_draw, p2: s.p_away, pick: s.pick, score: [s.score_h, s.score_a], xg: [s.xg_home, s.xg_away], saved: true, savedAt: s.updated_at,
     settled: !!s.settled_at, correct: s.correct, exact: s.exact };
   if (m.status !== "notstarted") return null; // po starcie bez zapisanego typu nic nie pokazujemy (nie dopisujemy typów wstecz)
-  const p = model.P(m.home_team.team_id, m.away_team.team_id);
+  const p = model.P(m.home_team.team_id, m.away_team.team_id, false, restDr(m.home_team.team_id, m.away_team.team_id, m.timestamp));
   return { p1: p.p1, px: p.px, p2: p.p2, pick: p.pick, score: p.score, xg: [p.xgH, p.xgA], saved: false };
 }
 async function tipsRoute() {
@@ -1197,7 +1215,7 @@ async function forecastsRoute() {
   if (pending) reasonsJob();
   const next = season.matches.filter((m) => m.status === "notstarted").sort((a, b) => a.timestamp - b.timestamp)[0];
   let mkFor = () => [];
-  try { const model = tipModel(season), hist = mkBacktest(season); mkFor = (r) => mkBest(marketsFor(season, r.home_id, r.away_id, model), hist); } catch {}
+  try { const model = tipModel(season), hist = mkBacktest(season); mkFor = (r) => mkBest(marketsFor(season, r.home_id, r.away_id, model, restDr(r.home_id, r.away_id, Date.parse(r.kickoff) / 1000)), hist); } catch {}
   return { db: !!DB_URL, ai: !!NV_KEY, pending, aiError: CS().REASON_ERR || null, aiRunning: !!CS().REASONJOB, nextMatch: next ? next.timestamp : null,
     matches: rows.map((r) => ({ mk: mkFor(r), id: "tm-" + r.match_id, round: r.round, kickoff: r.kickoff, home: r.home, away: r.away, p1: r.p_home, px: r.p_draw, p2: r.p_away, pick: r.pick,
       score: [r.score_h, r.score_a], xg: [r.xg_home, r.xg_away], started: Date.parse(r.kickoff) <= now,
@@ -1528,7 +1546,7 @@ async function liveAnalysis(id) {
   const status = x.status === "finished" ? "finished" : x.status === "notstarted" && x.timestamp > Date.now() / 1000 ? "notstarted" : "inprogress";
   if (status !== "inprogress") return { live: false, status };
   const d = await tmCall(`/game/${encodeURIComponent(id)}`, 30000);
-  const model = tipModel(season), pre = model.P(x.home_team.team_id, x.away_team.team_id), { min, period } = lvGameMinute(x.timestamp);
+  const model = tipModel(season), pre = model.P(x.home_team.team_id, x.away_team.team_id, false, restDr(x.home_team.team_id, x.away_team.team_id, x.timestamp)), { min, period } = lvGameMinute(x.timestamp);
   const home = String(d.homeClub?.clubId), acts = (d.actions || []).filter((a) => a.type === "GOAL" || a.type === "CARD");
   const st = lvStatsOf(d);
   let gh = x.home ?? d.score?.home ?? 0, ga = x.away ?? d.score?.away ?? 0;
@@ -1587,12 +1605,13 @@ async function liveRoute(id) {
 // Dane: test wsteczny (każdy mecz typowany przez model znający tylko wcześniejsze mecze), wszystkie 4 rozgrywki razem. Ocena: wynik Briera.
 let LEARN = { params: null, cal: null, at: 0, n: 0, before: null, after: null, calBrier: null, rawBrier: null, bins: null, history: [], running: false, err: null }, learnLoaded = false;
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
-function btPreds(season) { // surowe prognozy testu wstecznego: [{p1,px,p2,o}]
+function btPreds(season) { return ALS.run(season.comp || comp(), () => btPreds0(season)); }
+function btPreds0(season) { // surowe prognozy testu wstecznego: [{p1,px,p2,o}]
   const { mv, done } = tipData(season), byRound = new Map(), out = [];
   for (const m of season.matches) { const r = roundNo(m.round); if (!r || m.status !== "finished" || m.home == null) continue; (byRound.get(r) || byRound.set(r, []).get(r)).push(m); }
   for (const r of [...byRound.keys()].sort((a, b) => a - b)) {
     const ms = byRound.get(r), start = Math.min(...ms.map((m) => m.timestamp)), model = fitTips(done.filter((d) => d.t < start - 3600), mv, start);
-    for (const m of ms) { const p = model.P(m.home_team.team_id, m.away_team.team_id, true); out.push({ p1: p.p1, px: p.px, p2: p.p2, o: outcome(m.home, m.away) }); }
+    for (const m of ms) { const p = model.P(m.home_team.team_id, m.away_team.team_id, true, restDr(m.home_team.team_id, m.away_team.team_id, m.timestamp)); out.push({ p1: p.p1, px: p.px, p2: p.p2, o: outcome(m.home, m.away), t: m.timestamp }); }
   }
   return out;
 }
@@ -1600,8 +1619,8 @@ const brierOf = (ps) => (ps.length ? ps.reduce((a, p) => a + (p.p1 - (p.o === "1
 function withParams(params, fn) { const old = TP; TP = params; try { return fn(); } finally { TP = old; } }
 const learnPreds = (seasons, params) => withParams(params, () => seasons.flatMap((s) => btPreds(s)));
 async function learnTune(seasons) { // spadek współrzędnych: po kolei każdy parametr o krok w górę/dół, zostaje, jeśli Brier spada
-  const lo = { ridge: 10, rho: -0.15, decay: 0, g0: 0.1, gs: 30 }, hi = { ridge: 80, rho: 0.05, decay: 0.02, g0: 0.4, gs: 300 };
-  const step = { ridge: (v, d) => v * (d > 0 ? 1.4 : 1 / 1.4), rho: (v, d) => v + d * 0.03, decay: (v, d) => v + d * 0.002, g0: (v, d) => v + d * 0.05, gs: (v, d) => v * (d > 0 ? 1.5 : 1 / 1.5) };
+  const lo = { ridge: 10, rho: -0.15, decay: 0, g0: 0.1, gs: 30, wx: 0, wr: -0.1 }, hi = { ridge: 80, rho: 0.05, decay: 0.02, g0: 0.4, gs: 300, wx: 1, wr: 0.2 };
+  const step = { ridge: (v, d) => v * (d > 0 ? 1.4 : 1 / 1.4), rho: (v, d) => v + d * 0.03, decay: (v, d) => v + d * 0.002, g0: (v, d) => v + d * 0.05, gs: (v, d) => v * (d > 0 ? 1.5 : 1 / 1.5), wx: (v, d) => v + d * 0.25, wr: (v, d) => v + d * 0.05 };
   let cur = { ...TP }, best = brierOf(learnPreds(seasons, cur)); const start = best;
   for (let pass = 0; pass < 2; pass++) for (const k of Object.keys(step)) for (const d of [1, -1]) {
     const cand = { ...cur, [k]: Math.min(hi[k], Math.max(lo[k], step[k](cur[k], d))) };
@@ -1650,7 +1669,7 @@ async function learnJob(force = false) { // uruchamiane w tle; rzadko: gdy przyb
   try {
     const t = await learnTune(seasons), gain = t.start - t.best;
     let adopted = false;
-    if (gain >= 0.0015) { TP = { ridge: TP.ridge + 0.5 * (t.cur.ridge - TP.ridge), rho: TP.rho + 0.5 * (t.cur.rho - TP.rho), decay: TP.decay + 0.5 * (t.cur.decay - TP.decay), g0: TP.g0 + 0.5 * (t.cur.g0 - TP.g0), gs: TP.gs + 0.5 * (t.cur.gs - TP.gs) }; adopted = true; }
+    if (gain >= 0.0015) { const nt = {}; for (const k of Object.keys(TP0)) nt[k] = (TP[k] ?? TP0[k]) + 0.5 * (t.cur[k] - (TP[k] ?? TP0[k])); TP = nt; adopted = true; }
     const preds = learnPreds(seasons, TP), cal = learnCalibrate(preds), raw = brierOf(preds), calB = brierOf(preds.map((p) => { const q = calProbs(p.p1, p.px, p.p2, cal); return { p1: q[0], px: q[1], p2: q[2], o: p.o }; }));
     const useCal = raw - calB >= 0.0005 ? cal : { a: 1, bx: 0 };
     CAL = useCal; PVER++;
@@ -1660,6 +1679,17 @@ async function learnJob(force = false) { // uruchamiane w tle; rzadko: gdy przyb
     for (const c of Object.keys(COMPS)) await ALS.run(c, async () => { CS().TIPS_AT = 0; }).catch(() => {});
     return rec;
   } catch (e) { LEARN.err = String(e.message || e); throw e; } finally { LEARN.running = false; }
+}
+
+async function learnExperiment() { // każda nowa cecha osobno na całej historii (Brier + połowy sezonu); nic nie zmienia
+  const seasons = [];
+  for (const c of Object.keys(COMPS)) { try { seasons.push(await ALS.run(c, () => tmSeason())); } catch {} }
+  const run = (over) => withParams({ ...TP, ...over }, () => { const ps = seasons.flatMap((x) => btPreds(x)).sort((a, b) => a.t - b.t), h = Math.floor(ps.length / 2);
+    return { ...over, n: ps.length, brier: brierOf(ps), first: brierOf(ps.slice(0, h)), second: brierOf(ps.slice(h)), acc: ps.filter((p) => (p.p1 >= p.px && p.p1 >= p.p2 ? "1" : p.p2 >= p.px ? "2" : "X") === p.o).length / (ps.length || 1) }; });
+  const base = run({ wx: 0, wr: 0 }), out = { base, xg: [], rest: [] };
+  for (const wx of [0.25, 0.5, 0.75, 1]) { out.xg.push(run({ wx, wr: 0 })); await sleepMs(20); }
+  for (const wr of [-0.05, 0.05, 0.1, 0.15]) { out.rest.push(run({ wx: 0, wr })); await sleepMs(20); }
+  return out;
 }
 const learnState = () => ({ ...LEARN, active: { params: TP, cal: CAL }, defaults: TP0 });
 
@@ -1711,8 +1741,8 @@ function mkFits(season) {
   if (st.MKF?.key !== key) st.MKF = { key, rows, co: countFit(rows, "co"), cd: countFit(rows, "cd") };
   return st.MKF;
 }
-function marketsFor(season, hid, aid, model) {
-  const fits = mkFits(season), raw = model.P(hid, aid, true), cal = model.P(hid, aid), g = goalMarkets(raw);
+function marketsFor(season, hid, aid, model, dr = 0) {
+  const fits = mkFits(season), raw = model.P(hid, aid, true, dr), cal = model.P(hid, aid, false, dr), g = goalMarkets(raw);
   const out = { goals: { exp: g.exp, lines: g.lines || g.goals }, btts: g.btts, dc: { x1: cal.p1 + cal.px, x2: cal.p2 + cal.px, x12: cal.p1 + cal.p2 } };
   for (const [k, fk] of [["corners", "co"], ["cards", "cd"]]) {
     if (!fits[fk]) { out[k] = null; continue; }
@@ -1746,7 +1776,7 @@ function mkBacktest(season) { // każdy mecz „typowany” przez model znający
   for (const r of [...byRound.keys()].sort((a, b) => a - b)) {
     const ms = byRound.get(r), start = Math.min(...ms.map((m) => m.timestamp)), model = fitTips(done.filter((d) => d.t < start - 3600), mv, start);
     for (const m of ms) {
-      const raw = model.P(m.home_team.team_id, m.away_team.team_id, true), cal = model.P(m.home_team.team_id, m.away_team.team_id), g = goalMarkets(raw), tot = m.home + m.away, o = outcome(m.home, m.away);
+      const dr = restDr(m.home_team.team_id, m.away_team.team_id, m.timestamp), raw = model.P(m.home_team.team_id, m.away_team.team_id, true, dr), cal = model.P(m.home_team.team_id, m.away_team.team_id, false, dr), g = goalMarkets(raw), tot = m.home + m.away, o = outcome(m.home, m.away);
       for (const { line, p } of g.goals) rec("g" + line, "Gole", `Gole: powyżej ${fmtLine(line)}`, p, tot > line);
       rec("btts", "Obie strzelą", "Obie strzelą: tak", g.btts, m.home > 0 && m.away > 0);
       rec("dc1x", "Podwójna szansa", "Podwójna szansa 1X", cal.p1 + cal.px, o !== "2"); rec("dcx2", "Podwójna szansa", "Podwójna szansa X2", cal.p2 + cal.px, o !== "1"); rec("dc12", "Podwójna szansa", "Podwójna szansa 12", cal.p1 + cal.p2, o !== "X");
@@ -1771,7 +1801,7 @@ async function marketsRoute(id) {
   const season = await tmSeason(), m = season.matches.find((x) => String(x.match_id) === String(id));
   if (!m) throw new HttpErr(404, "Nie znaleziono meczu");
   await ensureGames(season);
-  const mk = marketsFor(season, m.home_team.team_id, m.away_team.team_id, tipModel(season)), hist = mkBacktest(season);
+  const mk = marketsFor(season, m.home_team.team_id, m.away_team.team_id, tipModel(season), restDr(m.home_team.team_id, m.away_team.team_id, m.timestamp)), hist = mkBacktest(season);
   return { home: m.home_team.name, away: m.away_team.name, kickoff: m.timestamp, markets: mk, best: mkBest(mk, hist, 4, 0.55), hist, gamesLoaded: CS().GAMES.map.size };
 }
 
@@ -1891,6 +1921,7 @@ async function route(p, qs = new URLSearchParams()) {
   if (p === "/api/profiles") return { status: 200, data: await profilesRoute() };
   if ((m = p.match(/^\/api\/recap(?:\/(\d+))?$/))) return { status: 200, data: await recapRoute(m[1] ? +m[1] : undefined) };
   if ((m = p.match(/^\/api\/live-analysis\/tm-(\d+)$/))) return { status: 200, data: await liveRoute(m[1]) };
+  if (p === "/api/learn" && qs.get("exp") === "1") return { status: 200, data: await learnExperiment() };
   if (p === "/api/learn") { await loadLearn(); if (qs.get("run") === "1") learnJob(true).catch(() => {}); return { status: 200, data: learnState() }; }
   if ((m = p.match(/^\/api\/markets\/tm-(\d+)$/))) return { status: 200, data: await marketsRoute(m[1]) };
   if (p === "/api/tips") return { status: 200, data: await tipsRoute() };

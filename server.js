@@ -1153,7 +1153,7 @@ let reasonCols = null;
 const ensureReasonCols = () => (reasonCols ||= ensureTipsSchema()
   .then(() => sql(`ALTER TABLE ai_tips ADD COLUMN IF NOT EXISTS reason text, ADD COLUMN IF NOT EXISTS reason_key text, ADD COLUMN IF NOT EXISTS reason_at timestamptz`))
   .catch((e) => { reasonCols = null; throw e; }));
-const reasonKey = (r) => `v2:${r.pick}:${Math.round(r.p_home * 20)}:${Math.round(r.p_draw * 20)}:${Math.round(r.p_away * 20)}`; // nowe uzasadnienie, gdy typ zmieni się o ≥5 pkt proc.
+const reasonKey = (r) => `v3:${r.pick}:${Math.round(r.p_home * 20)}:${Math.round(r.p_draw * 20)}:${Math.round(r.p_away * 20)}`; // nowe uzasadnienie, gdy typ zmieni się o ≥5 pkt proc.
 function trimReason(t, n = 300) { // twardy limit znaków, cięcie na końcu zdania
   t = String(t).replace(/\s+/g, " ").trim(); if (t.length <= n) return t;
   const cut = t.slice(0, n), i = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "), /[.!?]$/.test(cut) ? n - 1 : -1);
@@ -1190,18 +1190,24 @@ function reasonsJob() { // dopisuje uzasadnienia AI do zapisanych typów (po 3 m
     const side = (id, name) => { const t = table.get(id), r = model.rating(id);
       return { nazwa: name, tabela: t ? `${t.pos}. miejsce, ${t.p} pkt` : null, wartosc_kadry_top18_mln_eur: mv.get(id) ? Math.round(mv.get(id) / 1e5) / 10 : null,
         atak_wzgledem_sredniej: rel(r?.att), obrona_wzgledem_sredniej: r ? rel(r.def) : null, ...teamFacts(season, id, P) }; };
+    const drivers = (r) => { // co NAPRAWDĘ przesądziło o typie modelu: wpływ każdego składnika na stosunek oczekiwanych goli
+      const a = model.rating(r.home_id), b = model.rating(r.away_id); if (!a || !b) return [];
+      const f = [["przewaga własnego boiska", model.h], ["wartość kadry", 2 * model.g * (a.z - b.z)], [`atak ${r.home} kontra obrona ${r.away}`, a.att - b.def], [`atak ${r.away} kontra obrona ${r.home}`, -(b.att - a.def)]];
+      return f.sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 3).map(([n, v]) => `${n}: sprzyja ${v >= 0 ? r.home : r.away} (ok. ${Math.round((Math.exp(Math.abs(v)) - 1) * 100)}% więcej goli względem rywala)`);
+    };
     const items = todo.map((r) => {
       const h2h = season.matches.filter((m) => m.status === "finished" && m.home != null && [m.home_team.team_id, m.away_team.team_id].sort().join() === [r.home_id, r.away_id].sort().join())
         .map((m) => `${m.home_team.name} – ${m.away_team.name} ${m.home}:${m.away}`);
       return { id: r.match_id, mecz: `${r.home} – ${r.away}`, typ_modelu: r.pick, szanse_proc: { gospodarze: Math.round(r.p_home * 100), remis: Math.round(r.p_draw * 100), goscie: Math.round(r.p_away * 100) },
         najbardziej_prawdopodobny_wynik: `${r.score_h}:${r.score_a}`, oczekiwane_gole: [+r.xg_home.toFixed(1), +r.xg_away.toFixed(1)],
-        gospodarze: side(r.home_id, r.home), goscie: side(r.away_id, r.away), mecze_bezposrednie_w_sezonie: h2h };
+        glowne_czynniki_modelu: drivers(r), gospodarze: side(r.home_id, r.home), goscie: side(r.away_id, r.away), mecze_bezposrednie_w_sezonie: h2h };
     });
-    const system = `Jesteś analitykiem piłkarskim. Model statystyczny wytypował mecze rozgrywek: ${COMPS[comp()].name}. Krótko i rzeczowo wyjaśniasz kibicowi, DLACZEGO model daje taki typ. ` +
-      "Na mecz napisz ANALIZĘ, dlaczego taki typ: 1–2 zdania, łącznie NAJWYŻEJ 300 znaków (to twardy limit). Zacznij od głównego powodu i poprzyj go konkretną liczbą z danych (miejsce w tabeli, bilans bramek, forma, siła ataku lub obrony, wartość kadry), a potem dodaj drugi argument albo zastrzeżenie, np. słabszy wyjazd rywala albo wyrównane szanse. Bez wstępów typu „model uważa”. " +
-      "Gdy typ ma mniej niż 45% szans, powiedz wprost, że wyraźnego faworyta nie ma. Nie zmieniaj typu modelu i nie przeczysz mu. " +
-      "Opierasz się WYŁĄCZNIE na dostarczonych danych: nie wymyślasz kontuzji, składów, transferów ani historii spoza danych. Litera W w formie to wygrana, R remis, P porażka. " +
-      "Nie zachęcasz do zakładów, nie podajesz kursów ani stawek. Piszesz po polsku, językiem kibica, bez żargonu statystycznego. Zwracasz wyłącznie jeden obiekt JSON, bez markdown.";
+    const system = `Jesteś komentatorem piłkarskim. Model statystyczny wytypował mecze rozgrywek: ${COMPS[comp()].name}. Piszesz KRÓTKĄ analizę, dlaczego taki typ, dla kibica, który nie zna statystyki. ` +
+      "Format: 1–2 zdania, NAJWYŻEJ 300 znaków (twardy limit). Zacznij od werdyktu zgodnego z typem modelu, np. „Legia jest faworytem, bo…”, „Spodziewam się remisu, bo…”, „Goście mają lekką przewagę, bo…”. " +
+      "Uzasadnij go głównie tym, co w polu glowne_czynniki_modelu (to rzeczywiste powody typu); jeden z nich opisz prostym językiem, a z pozostałych danych dodaj najwyżej jedną liczbę (np. forma albo bilans bramek). " +
+      "Zakazy: nie wymieniaj kilku statystyk po przecinku, nie pisz „pkt/mecz”, nie cytuj liczb z kropką dziesiętną, nie dawaj wstępu, nie przeczysz sobie („ale…, ale…”). Gdy żaden wynik nie ma 45% szans, napisz, że mecz jest otwarty i dlaczego. " +
+      "Typ modelu jest nienaruszalny: tłumaczysz go, nie oceniasz. Opierasz się WYŁĄCZNIE na dostarczonych danych, bez kontuzji, składów, transferów i historii spoza danych. Litera W w formie to wygrana, R remis, P porażka. " +
+      "Nie zachęcasz do zakładów, nie podajesz kursów. Piszesz naturalną polszczyzną, jak dobry komentator, bez żargonu. Zwracasz wyłącznie jeden obiekt JSON, bez markdown.";
     const user = `Mecze:\n${JSON.stringify(items)}\n\nZwróć JSON: {"uzasadnienia":[{"id":"id meczu","tekst":"analiza, najwyżej 300 znaków"}]}`;
     const text = await nvidia([{ role: "system", content: system }, { role: "user", content: user }], { think: false, maxTokens: 1500, timeout: 120000 }), out = parseJson(text);
     st.REASON_ERR = out?.uzasadnienia?.length ? null : "nieczytelna odpowiedź AI: " + String(text).slice(0, 300);

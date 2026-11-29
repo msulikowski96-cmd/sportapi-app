@@ -1118,7 +1118,7 @@ async function tipsRoute() {
   const T = (r) => ({ id: "tm-" + r.match_id, round: r.round, kickoff: r.kickoff, home: r.home, away: r.away, p1: r.p_home, px: r.p_draw, p2: r.p_away, pick: r.pick,
     score: [r.score_h, r.score_a], res: r.settled_at ? [r.res_h, r.res_a] : null, correct: r.correct, exact: r.exact });
   await loadLearn();
-  return { db: !!DB_URL, since: rows.length ? rows[rows.length - 1].created_at : null, live, backtest: bt, learn: learnState(),
+  return { db: !!DB_URL, since: rows.length ? rows[rows.length - 1].created_at : null, live, backtest: bt, learn: learnState(), markets: (() => { try { return Object.values(mkBacktest(season)); } catch { return []; } })(),
     upcoming: rows.filter((r) => !r.settled_at && Date.parse(r.kickoff) > Date.now()).reverse().map(T), recent: set.slice(0, 40).map(T) };
 }
 async function tipRoute(matchId) {
@@ -1196,8 +1196,10 @@ async function forecastsRoute() {
   const pending = rows.filter((r) => Date.parse(r.kickoff) > now && (!r.reason || r.reason_key !== reasonKey(r))).length;
   if (pending) reasonsJob();
   const next = season.matches.filter((m) => m.status === "notstarted").sort((a, b) => a.timestamp - b.timestamp)[0];
+  let mkFor = () => [];
+  try { const model = tipModel(season), hist = mkBacktest(season); mkFor = (r) => mkBest(marketsFor(season, r.home_id, r.away_id, model), hist); } catch {}
   return { db: !!DB_URL, ai: !!NV_KEY, pending, aiError: CS().REASON_ERR || null, aiRunning: !!CS().REASONJOB, nextMatch: next ? next.timestamp : null,
-    matches: rows.map((r) => ({ id: "tm-" + r.match_id, round: r.round, kickoff: r.kickoff, home: r.home, away: r.away, p1: r.p_home, px: r.p_draw, p2: r.p_away, pick: r.pick,
+    matches: rows.map((r) => ({ mk: mkFor(r), id: "tm-" + r.match_id, round: r.round, kickoff: r.kickoff, home: r.home, away: r.away, p1: r.p_home, px: r.p_draw, p2: r.p_away, pick: r.pick,
       score: [r.score_h, r.score_a], xg: [r.xg_home, r.xg_away], started: Date.parse(r.kickoff) <= now,
       reason: r.reason && r.reason_key === reasonKey(r) ? r.reason : null, staleReason: r.reason && r.reason_key !== reasonKey(r) ? r.reason : null })) };
 }
@@ -1661,6 +1663,118 @@ async function learnJob(force = false) { // uruchamiane w tle; rzadko: gdy przyb
 }
 const learnState = () => ({ ...LEARN, active: { params: TP, cal: CAL }, defaults: TP0 });
 
+
+// ---------- rynki dodatkowe: gole (powyżej/poniżej), obie strzelą, podwójna szansa, rożne, kartki ----------
+// Gole i podwójna szansa: z tego samego modelu Dixon-Coles co typy. Rożne i kartki: oczekiwana liczba = średnia ligi × siła zespołu (zdobywa/pozwala),
+// ściągnięta ku średniej, rozkład ujemny dwumianowy (liczba rożnych/kartek ma większy rozrzut niż Poisson). Trafność każdego rynku liczy test wsteczny.
+const MK_LINES = { goals: [1.5, 2.5, 3.5], corners: [8.5, 9.5, 10.5, 11.5], cards: [3.5, 4.5, 5.5] };
+const MK_GROUP = { goals: "Gole", corners: "Rożne", cards: "Kartki", btts: "Obie strzelą", dc: "Podwójna szansa" };
+const mkNum = (x) => (x == null || x === "" || !Number.isFinite(Number(x)) ? null : Number(x));
+const mkAvg = (a) => a.reduce((x, y) => x + y, 0) / (a.length || 1);
+function mkRows(season) { // zakończone mecze ze statystykami, chronologicznie
+  const rows = [];
+  for (const m of season.matches) {
+    if (m.status !== "finished" || m.home == null) continue;
+    const g = CS().GAMES.map.get(String(m.match_id)); if (!g) continue;
+    const hs = g.home?.st || {}, as = g.away?.st || {};
+    const co = [mkNum(hs.setPieceStatistics?.cornersTaken), mkNum(as.setPieceStatistics?.cornersTaken)];
+    const yc = [mkNum(hs.gameStatistics?.yellowCards), mkNum(as.gameStatistics?.yellowCards)], rc = [mkNum(hs.gameStatistics?.redCards) ?? 0, mkNum(as.gameStatistics?.redCards) ?? 0];
+    rows.push({ t: m.timestamp, h: m.home_team.team_id, a: m.away_team.team_id, co: co[0] != null && co[1] != null ? co : null,
+      cd: yc[0] != null && yc[1] != null ? [yc[0] + rc[0], yc[1] + rc[1]] : null });
+  }
+  return rows.sort((x, y) => x.t - y.t);
+}
+function countFit(rows, key) {
+  const R = rows.filter((r) => r[key]); if (R.length < 25) return null;
+  const mH = mkAvg(R.map((r) => r[key][0])), mA = mkAvg(R.map((r) => r[key][1])); if (!(mH > 0 && mA > 0)) return null;
+  const f = new Map(), a = new Map(), add = (mp, id, v) => { const x = mp.get(id) || { s: 0, n: 0 }; x.s += v; x.n++; mp.set(id, x); };
+  for (const r of R) { add(f, r.h, r[key][0] / mH); add(a, r.a, r[key][0] / mH); add(f, r.a, r[key][1] / mA); add(a, r.h, r[key][1] / mA); }
+  const tot = R.map((r) => r[key][0] + r[key][1]), mt = mkAvg(tot), vt = mkAvg(tot.map((x) => (x - mt) ** 2));
+  const fac = (mp, id) => { const x = mp.get(id); return x ? (x.s + 6) / (x.n + 6) : 1; }; // ściąganie ku średniej: 6 „wirtualnych” meczów
+  return { mH, mA, f, a, fac, phi: Math.max(1, vt / mt), n: R.length };
+}
+function countDist(fit, h, a) { // rozkład łącznej liczby (ujemny dwumianowy), zwraca {mean, cdf(k)}
+  const eH = fit.mH * fit.fac(fit.f, h) * fit.fac(fit.a, a), eA = fit.mA * fit.fac(fit.f, a) * fit.fac(fit.a, h), mean = eH + eA, ph = fit.phi - 1;
+  const pmf = [], N = 45; let p0, step;
+  if (ph < 0.03) { p0 = Math.exp(-mean); step = (k) => mean / (k + 1); } else { const r = mean / ph, p = r / (r + mean); p0 = Math.pow(p, r); step = (k) => ((k + r) / (k + 1)) * (1 - p); }
+  pmf.push(p0); for (let k = 0; k < N; k++) pmf.push(pmf[k] * step(k));
+  const z = pmf.reduce((x, y) => x + y, 0), cdf = (k) => pmf.slice(0, Math.floor(k) + 1).reduce((x, y) => x + y, 0) / z;
+  return { mean, parts: [eH, eA], pOver: (line) => 1 - cdf(line) };
+}
+function goalMarkets(P) { // z siatki wyników (Dixon-Coles)
+  const out = { goals: MK_LINES.goals.map((line) => ({ line, p: P.grid.reduce((x, [a, b, p]) => x + (a + b > line ? p : 0), 0) })), btts: P.grid.reduce((x, [a, b, p]) => x + (a > 0 && b > 0 ? p : 0), 0),
+    exp: P.xgH + P.xgA };
+  return out;
+}
+function mkFits(season) {
+  const st = CS(), rows = mkRows(season), key = rows.length + ":" + PVER;
+  if (st.MKF?.key !== key) st.MKF = { key, rows, co: countFit(rows, "co"), cd: countFit(rows, "cd") };
+  return st.MKF;
+}
+function marketsFor(season, hid, aid, model) {
+  const fits = mkFits(season), raw = model.P(hid, aid, true), cal = model.P(hid, aid), g = goalMarkets(raw);
+  const out = { goals: { exp: g.exp, lines: g.lines || g.goals }, btts: g.btts, dc: { x1: cal.p1 + cal.px, x2: cal.p2 + cal.px, x12: cal.p1 + cal.p2 } };
+  for (const [k, fk] of [["corners", "co"], ["cards", "cd"]]) {
+    if (!fits[fk]) { out[k] = null; continue; }
+    const d = countDist(fits[fk], hid, aid); out[k] = { exp: d.mean, parts: d.parts, lines: MK_LINES[k].map((line) => ({ line, p: d.pOver(line) })) };
+  }
+  return out;
+}
+const fmtLine = (l) => String(l).replace(".", ",");
+function mkCandidates(mk) { // wszystkie warianty rynków: {id, group, label, p (szansa wskazanego wariantu)}
+  const c = [], ou = (grp, key, unit) => { if (!mk[key]) return; for (const { line, p } of mk[key].lines) { const over = p >= 0.5;
+    c.push({ id: (key === "goals" ? "g" : key === "corners" ? "co" : "cd") + line, group: MK_GROUP[key], label: `${MK_GROUP[key]}: ${over ? "powyżej" : "poniżej"} ${fmtLine(line)}`, p: over ? p : 1 - p }); } };
+  ou("Gole", "goals"); ou("Rożne", "corners"); ou("Kartki", "cards");
+  c.push({ id: "btts", group: MK_GROUP.btts, label: `Obie strzelą: ${mk.btts >= 0.5 ? "tak" : "nie"}`, p: Math.max(mk.btts, 1 - mk.btts) });
+  for (const [id, lab, p] of [["1x", "1X (gospodarz lub remis)", mk.dc.x1], ["x2", "X2 (remis lub gość)", mk.dc.x2], ["12", "12 (bez remisu)", mk.dc.x12]]) c.push({ id: "dc" + id, group: MK_GROUP.dc, label: `Podwójna szansa: ${lab}`, p });
+  return c;
+}
+function mkBest(mk, hist, n = 3, min = 0.6) { // najpewniejsze: po jednym wariancie z grupy (z linią o największej pewności), z historyczną trafnością rynku
+  const best = new Map();
+  for (const x of mkCandidates(mk)) { const g = x.group === "Podwójna szansa" ? x.id : x.group; if (!best.has(g) || best.get(g).p < x.p) best.set(g, x); }
+  return [...best.values()].filter((x) => x.p >= min).sort((a, b) => b.p - a.p).slice(0, n).map((x) => ({ ...x, hist: hist?.[x.id]?.acc ?? null, base: hist?.[x.id]?.base ?? null, histN: hist?.[x.id]?.n ?? null }));
+}
+function mkBacktest(season) { // każdy mecz „typowany” przez model znający tylko wcześniejsze; trafność per rynek
+  const st = CS(), { done } = tipData(season), rows = mkRows(season), key = PVER + ":" + done.length + ":" + rows.length;
+  if (st.MKB?.key === key) return st.MKB.v;
+  const S = {}, rec = (id, group, label, p, y) => {
+    const x = S[id] ||= { id, group, label, n: 0, hit: 0, hi: 0, hiHit: 0, brier: 0, ones: 0 }; const pick = p >= 0.5, conf = Math.max(p, 1 - p), ok = pick === y;
+    x.n++; if (ok) x.hit++; if (conf >= 0.6) { x.hi++; if (ok) x.hiHit++; } x.brier += (p - (y ? 1 : 0)) ** 2; if (y) x.ones++; };
+  // gole, BTTS, podwójna szansa: jak test wsteczny typów (model dopasowany do danych sprzed kolejki)
+  const { mv } = tipData(season), byRound = new Map();
+  for (const m of season.matches) { const r = roundNo(m.round); if (!r || m.status !== "finished" || m.home == null) continue; (byRound.get(r) || byRound.set(r, []).get(r)).push(m); }
+  for (const r of [...byRound.keys()].sort((a, b) => a - b)) {
+    const ms = byRound.get(r), start = Math.min(...ms.map((m) => m.timestamp)), model = fitTips(done.filter((d) => d.t < start - 3600), mv, start);
+    for (const m of ms) {
+      const raw = model.P(m.home_team.team_id, m.away_team.team_id, true), cal = model.P(m.home_team.team_id, m.away_team.team_id), g = goalMarkets(raw), tot = m.home + m.away, o = outcome(m.home, m.away);
+      for (const { line, p } of g.goals) rec("g" + line, "Gole", `Gole: powyżej ${fmtLine(line)}`, p, tot > line);
+      rec("btts", "Obie strzelą", "Obie strzelą: tak", g.btts, m.home > 0 && m.away > 0);
+      rec("dc1x", "Podwójna szansa", "Podwójna szansa 1X", cal.p1 + cal.px, o !== "2"); rec("dcx2", "Podwójna szansa", "Podwójna szansa X2", cal.p2 + cal.px, o !== "1"); rec("dc12", "Podwójna szansa", "Podwójna szansa 12", cal.p1 + cal.p2, o !== "X");
+    }
+  }
+  // rożne i kartki: rosnące okno (tylko mecze sprzed danego)
+  for (const [k, fk, idp] of [["corners", "co", "co"], ["cards", "cd", "cd"]]) {
+    for (const r of rows) {
+      if (!r[fk]) continue;
+      const fit = countFit(rows.filter((x) => x.t < r.t - 3600), fk); if (!fit) continue;
+      const d = countDist(fit, r.h, r.a), tot = r[fk][0] + r[fk][1];
+      for (const line of MK_LINES[k]) rec(idp + line, MK_GROUP[k], `${MK_GROUP[k]}: powyżej ${fmtLine(line)}`, d.pOver(line), tot > line);
+    }
+  }
+  const v = {}; for (const x of Object.values(S)) { const base = x.n ? Math.max(x.ones, x.n - x.ones) / x.n : null;
+    v[x.id] = { id: x.id, group: x.group, label: x.label, n: x.n, acc: x.n ? x.hit / x.n : null, base, hi: x.hi, hiAcc: x.hi ? x.hiHit / x.hi : null, brier: x.n ? x.brier / x.n : null,
+      brierBase: x.n ? (x.ones / x.n) * (1 - x.ones / x.n) : null, overRate: x.n ? x.ones / x.n : null }; }
+  st.MKB = { key, v };
+  return v;
+}
+async function marketsRoute(id) {
+  const season = await tmSeason(), m = season.matches.find((x) => String(x.match_id) === String(id));
+  if (!m) throw new HttpErr(404, "Nie znaleziono meczu");
+  await ensureGames(season);
+  const mk = marketsFor(season, m.home_team.team_id, m.away_team.team_id, tipModel(season)), hist = mkBacktest(season);
+  return { home: m.home_team.name, away: m.away_team.name, kickoff: m.timestamp, markets: mk, best: mkBest(mk, hist, 4, 0.55), hist, gamesLoaded: CS().GAMES.map.size };
+}
+
 let lastTick = 0, tickRunning = false, lastTickInfo = null;
 async function tick(force = false) { // budzi serwis, odświeża dane meczowe i pilnuje powiadomień o meczach
   if (tickRunning) return { skipped: "trwa", last: lastTickInfo };
@@ -1778,6 +1892,7 @@ async function route(p, qs = new URLSearchParams()) {
   if ((m = p.match(/^\/api\/recap(?:\/(\d+))?$/))) return { status: 200, data: await recapRoute(m[1] ? +m[1] : undefined) };
   if ((m = p.match(/^\/api\/live-analysis\/tm-(\d+)$/))) return { status: 200, data: await liveRoute(m[1]) };
   if (p === "/api/learn") { await loadLearn(); if (qs.get("run") === "1") learnJob(true).catch(() => {}); return { status: 200, data: learnState() }; }
+  if ((m = p.match(/^\/api\/markets\/tm-(\d+)$/))) return { status: 200, data: await marketsRoute(m[1]) };
   if (p === "/api/tips") return { status: 200, data: await tipsRoute() };
   if (p === "/api/forecasts") return { status: 200, data: await forecastsRoute() };
   if ((m = p.match(/^\/api\/tip\/tm-(\d+)$/))) return { status: 200, data: await tipRoute(m[1]) };

@@ -935,7 +935,8 @@ async function previewPage(matchId) {
 // log(oczekiwane gole) = poziom + przewaga gospodarza + atak − obrona rywala + γ·(wartość kadry − wartość kadry rywala)
 // Siły ataku/obrony ściągane do zera (ridge), więc przy małej liczbie meczów decyduje wartość kadry (top 18, Transfermarkt).
 // parametry dobrane testem wstecznym (sezon 2026/27, 4 rozgrywki, ~350 meczów) pod najlepszą kalibrację prawdopodobieństw
-const TIP_RIDGE = 30, TIP_RHO = -0.05, TIP_DECAY = 0.004, TIP_G0 = 0.25, TIP_GS = 100;
+const TP0 = { ridge: 30, rho: -0.05, decay: 0.004, g0: 0.25, gs: 100 }; // domyślne; serwer sam je dostraja (patrz „uczenie modelu” niżej)
+let TP = { ...TP0 }, CAL = { a: 1, bx: 0 }, PVER = 0; // aktualne parametry, kalibracja prawdopodobieństw, wersja (unieważnia pamięć podręczną)
 function tipData(season) {
   const mv = new Map();
   for (const m of season.matches) for (const t of [m.home_team, m.away_team]) if (t.mv18) mv.set(t.team_id, t.mv18);
@@ -949,27 +950,27 @@ function fitTips(done, mv, asOf) {
   const mean = known.reduce((a, b) => a + b, 0) / (known.length || 1), sd = Math.sqrt(known.reduce((a, b) => a + (b - mean) ** 2, 0) / (known.length || 1)) || 1;
   const z = lmv.map((x) => (x == null ? 0 : (x - mean) / sd));
   const att = new Float64Array(N), def = new Float64Array(N);
-  let mu = Math.log(1.3), h = 0.2, g = TIP_G0;
-  const ms = done.map((m) => ({ i: ix.get(m.h), j: ix.get(m.a), gh: m.gh, ga: m.ga, w: Math.exp(-TIP_DECAY * Math.max(0, (asOf - m.t) / 86400)) }));
+  let mu = Math.log(1.3), h = 0.2, g = TP.g0;
+  const ms = done.map((m) => ({ i: ix.get(m.h), j: ix.get(m.a), gh: m.gh, ga: m.ga, w: Math.exp(-TP.decay * Math.max(0, (asOf - m.t) / 86400)) }));
   const lam = (m) => { const dz = z[m.i] - z[m.j]; return [Math.exp(mu + h + att[m.i] - def[m.j] + g * dz), Math.exp(mu + att[m.j] - def[m.i] - g * dz), dz]; };
   // kroki Newtona po kolei dla grup parametrów (poziom, przewaga gospodarza, wpływ kadry, ataki, obrony) – zbiega się stabilnie
   if (ms.length) for (let it = 0; it < 40; it++) {
     let G = 0, H = 0;
     for (const m of ms) { const [lh, la] = lam(m); G += m.w * (m.gh - lh + m.ga - la); H += m.w * (lh + la); } mu += G / H;
     G = 0; H = 0; for (const m of ms) { const [lh] = lam(m); G += m.w * (m.gh - lh); H += m.w * lh; } h += (G - 2 * (h - 0.2)) / (H + 2);
-    G = 0; H = 0; for (const m of ms) { const [lh, la, dz] = lam(m); G += m.w * ((m.gh - lh) - (m.ga - la)) * dz; H += m.w * (lh + la) * dz * dz; } g += (G - TIP_GS * (g - TIP_G0)) / (H + TIP_GS);
+    G = 0; H = 0; for (const m of ms) { const [lh, la, dz] = lam(m); G += m.w * ((m.gh - lh) - (m.ga - la)) * dz; H += m.w * (lh + la) * dz * dz; } g += (G - TP.gs * (g - TP.g0)) / (H + TP.gs);
     const gA = new Float64Array(N), hA = new Float64Array(N);
     for (const m of ms) { const [lh, la] = lam(m); gA[m.i] += m.w * (m.gh - lh); hA[m.i] += m.w * lh; gA[m.j] += m.w * (m.ga - la); hA[m.j] += m.w * la; }
-    for (let k = 0; k < N; k++) att[k] += (gA[k] - TIP_RIDGE * att[k]) / (hA[k] + TIP_RIDGE);
+    for (let k = 0; k < N; k++) att[k] += (gA[k] - TP.ridge * att[k]) / (hA[k] + TP.ridge);
     const gD = new Float64Array(N), hD = new Float64Array(N);
     for (const m of ms) { const [lh, la] = lam(m); gD[m.j] -= m.w * (m.gh - lh); hD[m.j] += m.w * lh; gD[m.i] -= m.w * (m.ga - la); hD[m.i] += m.w * la; }
-    for (let k = 0; k < N; k++) def[k] += (gD[k] - TIP_RIDGE * def[k]) / (hD[k] + TIP_RIDGE);
+    for (let k = 0; k < N; k++) def[k] += (gD[k] - TP.ridge * def[k]) / (hD[k] + TP.ridge);
   }
-  const P = (hid, aid) => {
+  const P = (hid, aid, raw) => {
     const i = ix.get(hid), j = ix.get(aid), zi = i == null ? 0 : z[i], zj = j == null ? 0 : z[j];
     const ai = i == null ? 0 : att[i], aj = j == null ? 0 : att[j], di = i == null ? 0 : def[i], dj = j == null ? 0 : def[j];
     const lh = Math.exp(mu + h + ai - dj + g * (zi - zj)), la = Math.exp(mu + aj - di - g * (zi - zj));
-    return scoreProbs(lh, la);
+    const r = scoreProbs(lh, la); return raw ? r : applyCal(r);
   };
   const rating = (id) => { const i = ix.get(id); return i == null ? null : { att: att[i], def: def[i], z: z[i] }; };
   return { P, rating, ids, mu, h, g, n: done.length };
@@ -979,23 +980,34 @@ function scoreProbs(lh, la) {
   let p1 = 0, px = 0, p2 = 0, best = [0, 0, 0], tot = 0; const grid = [];
   for (let a = 0; a <= 9; a++) for (let b = 0; b <= 9; b++) {
     let p = pois(lh, a) * pois(la, b);
-    if (a === 0 && b === 0) p *= 1 - lh * la * TIP_RHO; else if (a === 0 && b === 1) p *= 1 + lh * TIP_RHO;
-    else if (a === 1 && b === 0) p *= 1 + la * TIP_RHO; else if (a === 1 && b === 1) p *= 1 - TIP_RHO;
+    if (a === 0 && b === 0) p *= 1 - lh * la * TP.rho; else if (a === 0 && b === 1) p *= 1 + lh * TP.rho;
+    else if (a === 1 && b === 0) p *= 1 + la * TP.rho; else if (a === 1 && b === 1) p *= 1 - TP.rho;
     grid.push([a, b, p]); tot += p;
   }
   for (const [a, b, p0] of grid) { const p = p0 / tot; if (a > b) p1 += p; else if (a === b) px += p; else p2 += p; }
   const pick = p1 >= px && p1 >= p2 ? "1" : p2 >= px ? "2" : "X";
   for (const [a, b, p0] of grid) if (outcome(a, b) === pick && p0 / tot > best[2]) best = [a, b, p0 / tot]; // najbardziej prawdopodobny wynik zgodny z typem
-  return { p1, px, p2, pick, xgH: lh, xgA: la, score: [best[0], best[1]], pScore: best[2] };
+  return { p1, px, p2, pick, xgH: lh, xgA: la, score: [best[0], best[1]], pScore: best[2], grid: grid.map(([a, b, p]) => [a, b, p / tot]) };
+}
+function calProbs(p1, px, p2, c = CAL) { // kalibracja: skala logitów + przesunięcie remisu
+  const z = [Math.log(Math.max(p1, 1e-9)), Math.log(Math.max(px, 1e-9)) + c.bx, Math.log(Math.max(p2, 1e-9))].map((v) => v * c.a), m = Math.max(...z), e = z.map((v) => Math.exp(v - m)), t = e[0] + e[1] + e[2];
+  return [e[0] / t, e[1] / t, e[2] / t];
+}
+function applyCal(r) {
+  const { grid, ...rest } = r;
+  if (CAL.a === 1 && CAL.bx === 0) return rest;
+  const [p1, px, p2] = calProbs(r.p1, r.px, r.p2), pick = p1 >= px && p1 >= p2 ? "1" : p2 >= px ? "2" : "X";
+  let best = [0, 0, 0]; for (const [a, b, p] of grid) if (outcome(a, b) === pick && p > best[2]) best = [a, b, p];
+  return { ...rest, p1, px, p2, pick, score: [best[0], best[1]], pScore: best[2] };
 }
 const outcome = (a, b) => (a > b ? "1" : a < b ? "2" : "X");
 function tipModel(season) { // model na wszystkich zakończonych meczach (pamięć do zmiany liczby meczów)
-  const st = CS(), { mv, done } = tipData(season), key = done.length + ":" + mv.size;
+  const st = CS(), { mv, done } = tipData(season), key = PVER + ":" + done.length + ":" + mv.size;
   if (st.TIPM?.key !== key) st.TIPM = { key, m: fitTips(done, mv, Math.floor(Date.now() / 1000)) };
   return st.TIPM.m;
 }
 function tipBacktest(season) { // test wsteczny: każdą kolejkę typuje model znający tylko wcześniejsze mecze
-  const st = CS(), { mv, done } = tipData(season), key = done.length + ":" + mv.size;
+  const st = CS(), { mv, done } = tipData(season), key = PVER + ":" + done.length + ":" + mv.size;
   if (st.TIPB?.key === key) return st.TIPB.v;
   const byRound = new Map();
   for (const m of season.matches) { const r = roundNo(m.round); if (!r || m.status !== "finished" || m.home == null) continue; (byRound.get(r) || byRound.set(r, []).get(r)).push(m); }
@@ -1105,7 +1117,8 @@ async function tipsRoute() {
   const live = { n, hit: set.filter((r) => r.correct).length, exact: set.filter((r) => r.exact).length, brier: n ? set.reduce((a, r) => a + r.brier, 0) / n : null, baseHome: n ? home / n : null };
   const T = (r) => ({ id: "tm-" + r.match_id, round: r.round, kickoff: r.kickoff, home: r.home, away: r.away, p1: r.p_home, px: r.p_draw, p2: r.p_away, pick: r.pick,
     score: [r.score_h, r.score_a], res: r.settled_at ? [r.res_h, r.res_a] : null, correct: r.correct, exact: r.exact });
-  return { db: !!DB_URL, since: rows.length ? rows[rows.length - 1].created_at : null, live, backtest: bt,
+  await loadLearn();
+  return { db: !!DB_URL, since: rows.length ? rows[rows.length - 1].created_at : null, live, backtest: bt, learn: learnState(),
     upcoming: rows.filter((r) => !r.settled_at && Date.parse(r.kickoff) > Date.now()).reverse().map(T), recent: set.slice(0, 40).map(T) };
 }
 async function tipRoute(matchId) {
@@ -1567,6 +1580,87 @@ async function liveRoute(id) {
   return a;
 }
 
+
+// ---------- uczenie modelu typów: samodostrajanie parametrów + kalibracja prawdopodobieństw ----------
+// Dane: test wsteczny (każdy mecz typowany przez model znający tylko wcześniejsze mecze), wszystkie 4 rozgrywki razem. Ocena: wynik Briera.
+let LEARN = { params: null, cal: null, at: 0, n: 0, before: null, after: null, calBrier: null, rawBrier: null, bins: null, history: [], running: false, err: null }, learnLoaded = false;
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+function btPreds(season) { // surowe prognozy testu wstecznego: [{p1,px,p2,o}]
+  const { mv, done } = tipData(season), byRound = new Map(), out = [];
+  for (const m of season.matches) { const r = roundNo(m.round); if (!r || m.status !== "finished" || m.home == null) continue; (byRound.get(r) || byRound.set(r, []).get(r)).push(m); }
+  for (const r of [...byRound.keys()].sort((a, b) => a - b)) {
+    const ms = byRound.get(r), start = Math.min(...ms.map((m) => m.timestamp)), model = fitTips(done.filter((d) => d.t < start - 3600), mv, start);
+    for (const m of ms) { const p = model.P(m.home_team.team_id, m.away_team.team_id, true); out.push({ p1: p.p1, px: p.px, p2: p.p2, o: outcome(m.home, m.away) }); }
+  }
+  return out;
+}
+const brierOf = (ps) => (ps.length ? ps.reduce((a, p) => a + (p.p1 - (p.o === "1")) ** 2 + (p.px - (p.o === "X")) ** 2 + (p.p2 - (p.o === "2")) ** 2, 0) / ps.length : null);
+function withParams(params, fn) { const old = TP; TP = params; try { return fn(); } finally { TP = old; } }
+const learnPreds = (seasons, params) => withParams(params, () => seasons.flatMap((s) => btPreds(s)));
+async function learnTune(seasons) { // spadek współrzędnych: po kolei każdy parametr o krok w górę/dół, zostaje, jeśli Brier spada
+  const lo = { ridge: 10, rho: -0.15, decay: 0, g0: 0.1, gs: 30 }, hi = { ridge: 80, rho: 0.05, decay: 0.02, g0: 0.4, gs: 300 };
+  const step = { ridge: (v, d) => v * (d > 0 ? 1.4 : 1 / 1.4), rho: (v, d) => v + d * 0.03, decay: (v, d) => v + d * 0.002, g0: (v, d) => v + d * 0.05, gs: (v, d) => v * (d > 0 ? 1.5 : 1 / 1.5) };
+  let cur = { ...TP }, best = brierOf(learnPreds(seasons, cur)); const start = best;
+  for (let pass = 0; pass < 2; pass++) for (const k of Object.keys(step)) for (const d of [1, -1]) {
+    const cand = { ...cur, [k]: Math.min(hi[k], Math.max(lo[k], step[k](cur[k], d))) };
+    if (cand[k] === cur[k]) continue;
+    const c = brierOf(learnPreds(seasons, cand)); await sleepMs(30);
+    if (c < best - 0.0003) { cur = cand; best = c; }
+  }
+  return { cur, start, best };
+}
+function learnCalibrate(preds) { // a (skala logitów) i bx (poprawka remisu) z maksymalizacji wiarygodności z karą za odejście od 1 i 0
+  if (preds.length < 100) return { a: 1, bx: 0 };
+  let bestC = { a: 1, bx: 0 }, bestV = -Infinity;
+  for (let a = 0.7; a <= 1.401; a += 0.05) for (let bx = -0.4; bx <= 0.401; bx += 0.05) {
+    const c = { a: +a.toFixed(2), bx: +bx.toFixed(2) }; let ll = 0;
+    for (const p of preds) { const q = calProbs(p.p1, p.px, p.p2, c); ll += Math.log(Math.max(q[p.o === "1" ? 0 : p.o === "X" ? 1 : 2], 1e-9)); }
+    const v = ll - 10 * ((c.a - 1) ** 2 + c.bx ** 2); if (v > bestV) { bestV = v; bestC = c; }
+  }
+  return bestC;
+}
+function learnBins(preds, cal) { // wiarygodność: gdy model daje X% na swój typ, jak często trafia
+  const edges = [0, 0.4, 0.5, 0.6, 0.7, 1.01], bins = edges.slice(0, -1).map((e, i) => ({ from: e, to: Math.min(1, edges[i + 1]), n: 0, pred: 0, hit: 0 }));
+  for (const p of preds) {
+    const q = calProbs(p.p1, p.px, p.p2, cal), mx = Math.max(...q), k = q.indexOf(mx), b = bins.find((x) => mx >= x.from && mx < x.to);
+    if (b) { b.n++; b.pred += mx; if ((k === 0 ? "1" : k === 1 ? "X" : "2") === p.o) b.hit++; }
+  }
+  return bins.filter((b) => b.n).map((b) => ({ from: b.from, to: b.to, n: b.n, pred: b.pred / b.n, hit: b.hit / b.n }));
+}
+async function loadLearn() {
+  if (learnLoaded) return; if (!DB_URL) { learnLoaded = true; return; }
+  try {
+    await sql(`CREATE TABLE IF NOT EXISTS app_kv (k text PRIMARY KEY, v text NOT NULL)`);
+    const r = await sql(`SELECT v FROM app_kv WHERE k = 'tiplearn'`);
+    if (r[0]) { const j = JSON.parse(r[0].v); LEARN = { ...LEARN, ...j, running: false, err: null }; if (j.params) TP = { ...TP0, ...j.params }; if (j.cal) CAL = j.cal; PVER++; }
+    learnLoaded = true;
+  } catch {}
+}
+async function learnJob(force = false) { // uruchamiane w tle; rzadko: gdy przybyło ≥20 zakończonych meczów lub minęły 3 dni
+  if (LEARN.running) return { running: true };
+  await loadLearn();
+  const seasons = [];
+  for (const c of Object.keys(COMPS)) { try { seasons.push(await ALS.run(c, () => tmSeason())); } catch {} }
+  const n = seasons.reduce((a, s) => a + s.matches.filter((m) => m.status === "finished" && m.home != null).length, 0);
+  if (!force && LEARN.at && n - LEARN.n < 20 && Date.now() - LEARN.at < 3 * 86400e3) return { skipped: true };
+  if (n < 60) return { skipped: "za mało meczów" };
+  LEARN.running = true;
+  try {
+    const t = await learnTune(seasons), gain = t.start - t.best;
+    let adopted = false;
+    if (gain >= 0.0015) { TP = { ridge: TP.ridge + 0.5 * (t.cur.ridge - TP.ridge), rho: TP.rho + 0.5 * (t.cur.rho - TP.rho), decay: TP.decay + 0.5 * (t.cur.decay - TP.decay), g0: TP.g0 + 0.5 * (t.cur.g0 - TP.g0), gs: TP.gs + 0.5 * (t.cur.gs - TP.gs) }; adopted = true; }
+    const preds = learnPreds(seasons, TP), cal = learnCalibrate(preds), raw = brierOf(preds), calB = brierOf(preds.map((p) => { const q = calProbs(p.p1, p.px, p.p2, cal); return { p1: q[0], px: q[1], p2: q[2], o: p.o }; }));
+    const useCal = raw - calB >= 0.0005 ? cal : { a: 1, bx: 0 };
+    CAL = useCal; PVER++;
+    const rec = { at: Date.now(), n, tuneAdopted: adopted, before: t.start, after: adopted ? brierOf(preds) : t.start, tuneGain: gain, cal: useCal, rawBrier: raw, calBrier: useCal === cal ? calB : raw };
+    LEARN = { ...LEARN, params: TP, cal: useCal, at: rec.at, n, before: rec.before, after: rec.after, calBrier: rec.calBrier, rawBrier: raw, bins: learnBins(preds, useCal), history: [rec, ...(LEARN.history || [])].slice(0, 10), err: null };
+    if (DB_URL) await sql(`INSERT INTO app_kv (k, v) VALUES ('tiplearn', $1) ON CONFLICT (k) DO UPDATE SET v = EXCLUDED.v`, [JSON.stringify({ ...LEARN, running: false })]);
+    for (const c of Object.keys(COMPS)) await ALS.run(c, async () => { CS().TIPS_AT = 0; }).catch(() => {});
+    return rec;
+  } catch (e) { LEARN.err = String(e.message || e); throw e; } finally { LEARN.running = false; }
+}
+const learnState = () => ({ ...LEARN, active: { params: TP, cal: CAL }, defaults: TP0 });
+
 let lastTick = 0, tickRunning = false, lastTickInfo = null;
 async function tick(force = false) { // budzi serwis, odświeża dane meczowe i pilnuje powiadomień o meczach
   if (tickRunning) return { skipped: "trwa", last: lastTickInfo };
@@ -1574,6 +1668,7 @@ async function tick(force = false) { // budzi serwis, odświeża dane meczowe i 
   tickRunning = true; lastTick = Date.now();
   const info = { at: new Date().toISOString(), games: 0, notified: 0 };
   try {
+    await loadLearn();
     const season = await tmSeason();
     info.notified = (await watchLive(season).catch(() => 0)) || 0;
     ensureGames(season); info.games = CS().GAMES.map.size;
@@ -1581,6 +1676,7 @@ async function tick(force = false) { // budzi serwis, odświeża dane meczowe i 
     await ensureGames(season);
     for (const c of Object.keys(COMPS)) await ALS.run(c, async () => { info["tips" + c] = await syncTips(); CS().TIPSYNC = Date.now(); await reasonsJob(); info["push" + c] = await pushJob().catch((e) => String(e.message || e)); }).catch((e) => { info["tips" + c] = String(e.message || e); });
     for (const c of Object.keys(COMPS)) await ALS.run(c, async () => { if (analysisLog.filter((t) => Date.now() - t < HOUR).length < 14) await recapRoute(); }).catch(() => {});
+    learnJob().catch(() => {});
     searchIndex();
   } catch (e) { info.error = String(e.message || e); } finally { tickRunning = false; lastTickInfo = info; }
   return info;
@@ -1681,6 +1777,7 @@ async function route(p, qs = new URLSearchParams()) {
   if (p === "/api/profiles") return { status: 200, data: await profilesRoute() };
   if ((m = p.match(/^\/api\/recap(?:\/(\d+))?$/))) return { status: 200, data: await recapRoute(m[1] ? +m[1] : undefined) };
   if ((m = p.match(/^\/api\/live-analysis\/tm-(\d+)$/))) return { status: 200, data: await liveRoute(m[1]) };
+  if (p === "/api/learn") { await loadLearn(); if (qs.get("run") === "1") learnJob(true).catch(() => {}); return { status: 200, data: learnState() }; }
   if (p === "/api/tips") return { status: 200, data: await tipsRoute() };
   if (p === "/api/forecasts") return { status: 200, data: await forecastsRoute() };
   if ((m = p.match(/^\/api\/tip\/tm-(\d+)$/))) return { status: 200, data: await tipRoute(m[1]) };

@@ -487,6 +487,19 @@ function tipCard(d, hn, an) {
       ${t.saved ? `Typ jest zapisany (ostatnia aktualizacja ${new Date(t.savedAt).toLocaleString("pl-PL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}) i zamyka się godzinę przed meczem, a potem trafia do statystyk.` : "To typ wstępny: zapisze się do statystyk w tygodniu przed meczem."}
       To statystyczna prognoza, nie porada do zakładów.</p></div>`;
 }
+
+function learnCard(Lr) {
+  if (!Lr) return "";
+  const head = `<div class="card"><h3 style="margin-top:0">Jak model się uczy</h3>`;
+  const base = `<p class="mini" style="margin:0">Co kolejkę model przelicza się na wszystkich rozegranych meczach, a nowsze liczą się bardziej. Dodatkowo co kilka dni sam dostraja swoje ustawienia i sprawdza, czy jego procenty pokrywają się z rzeczywistością.</p>`;
+  if (!Lr.at) return head + base + `<p class="mini" style="margin:8px 0 0">${Lr.running ? "Pierwsze dostrajanie trwa…" : "Pierwsze dostrajanie ruszy, gdy zbierze się co najmniej 60 rozegranych meczów."}</p></div>`;
+  const dt = new Date(Lr.at).toLocaleDateString("pl-PL", { day: "numeric", month: "long" }), c = Lr.cal || { a: 1, bx: 0 };
+  const calTxt = c.a === 1 && c.bx === 0 ? "Procenty modelu zgadzają się z rzeczywistością na tyle dobrze, że nie wymagają korekty."
+    : [c.a < 0.97 ? "Model był zbyt pewny siebie, więc ściągam jego procenty ku środkowi." : c.a > 1.03 ? "Model był zbyt ostrożny, więc wyostrzam jego procenty." : "", c.bx > 0.03 ? "Remisy padały częściej, niż zakładał, więc podbijam ich szanse." : c.bx < -0.03 ? "Remisy padały rzadziej, niż zakładał, więc obniżam ich szanse." : ""].filter(Boolean).join(" ");
+  const tune = Lr.tuneAdopted === false || !(Lr.history && Lr.history[0]?.tuneAdopted) ? "Ustawienia modelu bez zmian, bo żadna zmiana nie poprawiała wyników na tyle, żeby warto ją wprowadzić." : `Ustawienia zmienione: średni błąd prognoz spadł z ${Lr.before.toFixed(3)} do ${Lr.after.toFixed(3)} (mniej = lepiej).`;
+  const bins = (Lr.bins || []).map((b) => `<div class="tr" style="grid-template-columns:1fr auto auto"><span>gdy model daje ${Math.round(b.from * 100)}–${Math.round(Math.min(b.to, 1) * 100)}%</span><span class="mini">trafia w <b style="color:var(--txt)">${pct(b.hit)}</b></span><span class="mini" style="min-width:48px;text-align:right">${b.n} meczów</span></div>`).join("");
+  return head + base + `<p style="margin:10px 0 0;font-size:14px;line-height:1.5">${calTxt}</p><p class="mini" style="margin:6px 0 0">${tune}</p>${bins ? `<h3>Czy procenty się zgadzają</h3>${bins}` : ""}<p class="mini" style="margin:8px 0 0">Ostatnie uczenie: ${dt}, na ${Lr.n} rozegranych meczach z 4 rozgrywek. Uczy się na teście wstecznym, czyli na tym, jak model typowałby każdy mecz, znając tylko wcześniejsze.</p></div>`;
+}
 async function showTips() {
   try {
     app.innerHTML = pills() + `<p class="mut">Ładuję typy…</p>`; bindPills();
@@ -505,6 +518,7 @@ async function showTips() {
         <div class="kpis"><div class="kpi"><b>${pct(B.acc)}</b><span>trafionych (${B.hit} z ${B.n})</span></div><div class="kpi"><b>${pct(B.exact)}</b><span>dokładny wynik</span></div><div class="kpi"><b>${pct(B.baseHome)}</b><span>„zawsze gospodarz”</span></div><div class="kpi"><b>${pct(B.baseValue)}</b><span>„wygra droższa kadra”</span></div></div>
         ${B.rounds.length ? `<div style="display:flex;gap:4px;align-items:flex-end;height:86px;margin-top:14px">${bars}</div><p class="mini" style="margin:4px 0 0">Trafność w kolejnych kolejkach (żółte: co najmniej połowa).</p>` : ""}
         <p class="mini" style="margin:8px 0 0">Model typuje każdą kolejkę, znając tylko mecze rozegrane wcześniej. Parametry modelu dobrano jednak na tych samych meczach, więc wynik na żywo może wyjść trochę słabiej.</p></div>
+      ${learnCard(d.learn)}
       ${d.upcoming.length ? `<div class="card"><h3 style="margin-top:0">Najbliższe typy</h3>${d.upcoming.map(row).join("")}</div>` : ""}
       ${d.recent.length ? `<div class="card"><h3 style="margin-top:0">Rozliczone typy</h3>${d.recent.map(row).join("")}</div>` : ""}
       <p class="mini">Typ AI to model statystyczny (rozkład Poissona z poprawką Dixona-Colesa): siła ataku i obrony drużyn z tego sezonu, przewaga własnego boiska i wartość kadr z Transfermarktu. Nie uwzględnia składów, kontuzji ani motywacji. To prognoza, nie porada do zakładów.</p>`;

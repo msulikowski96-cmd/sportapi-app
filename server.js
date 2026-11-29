@@ -1153,7 +1153,7 @@ let reasonCols = null;
 const ensureReasonCols = () => (reasonCols ||= ensureTipsSchema()
   .then(() => sql(`ALTER TABLE ai_tips ADD COLUMN IF NOT EXISTS reason text, ADD COLUMN IF NOT EXISTS reason_key text, ADD COLUMN IF NOT EXISTS reason_at timestamptz`))
   .catch((e) => { reasonCols = null; throw e; }));
-const reasonKey = (r) => `v3:${r.pick}:${Math.round(r.p_home * 20)}:${Math.round(r.p_draw * 20)}:${Math.round(r.p_away * 20)}`; // nowe uzasadnienie, gdy typ zmieni się o ≥5 pkt proc.
+const reasonKey = (r) => `v4:${r.pick}:${Math.round(r.p_home * 20)}:${Math.round(r.p_draw * 20)}:${Math.round(r.p_away * 20)}`; // nowe uzasadnienie, gdy typ zmieni się o ≥5 pkt proc.
 function trimReason(t, n = 300) { // twardy limit znaków, cięcie na końcu zdania
   t = String(t).replace(/\s+/g, " ").trim(); if (t.length <= n) return t;
   const cut = t.slice(0, n), i = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "), /[.!?]$/.test(cut) ? n - 1 : -1);
@@ -1192,7 +1192,7 @@ function reasonsJob() { // dopisuje uzasadnienia AI do zapisanych typów (po 3 m
         atak_wzgledem_sredniej: rel(r?.att), obrona_wzgledem_sredniej: r ? rel(r.def) : null, ...teamFacts(season, id, P) }; };
     const drivers = (r) => { // co NAPRAWDĘ przesądziło o typie modelu: wpływ każdego składnika na stosunek oczekiwanych goli
       const a = model.rating(r.home_id), b = model.rating(r.away_id); if (!a || !b) return [];
-      const f = [["przewaga własnego boiska", model.h], ["wartość kadry", 2 * model.g * (a.z - b.z)], [`atak ${r.home} kontra obrona ${r.away}`, a.att - b.def], [`atak ${r.away} kontra obrona ${r.home}`, -(b.att - a.def)]];
+      const f = [["wartość kadry", 2 * model.g * (a.z - b.z)], [`atak ${r.home} kontra obrona ${r.away}`, a.att - b.def], [`atak ${r.away} kontra obrona ${r.home}`, -(b.att - a.def)]];
       return f.sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 3).map(([n, v]) => `${n}: sprzyja ${v >= 0 ? r.home : r.away} (ok. ${Math.round((Math.exp(Math.abs(v)) - 1) * 100)}% więcej goli względem rywala)`);
     };
     const items = todo.map((r) => {
@@ -1205,7 +1205,7 @@ function reasonsJob() { // dopisuje uzasadnienia AI do zapisanych typów (po 3 m
     const system = `Jesteś komentatorem piłkarskim. Model statystyczny wytypował mecze rozgrywek: ${COMPS[comp()].name}. Piszesz KRÓTKĄ analizę, dlaczego taki typ, dla kibica, który nie zna statystyki. ` +
       "Format: 1–2 zdania, NAJWYŻEJ 300 znaków (twardy limit). Zacznij od werdyktu zgodnego z typem modelu, np. „Legia jest faworytem, bo…”, „Spodziewam się remisu, bo…”, „Goście mają lekką przewagę, bo…”. " +
       "Uzasadnij go głównie tym, co w polu glowne_czynniki_modelu (to rzeczywiste powody typu); jeden z nich opisz prostym językiem, a z pozostałych danych dodaj najwyżej jedną liczbę (np. forma albo bilans bramek). " +
-      "Zakazy: nie wymieniaj kilku statystyk po przecinku, nie pisz „pkt/mecz”, nie cytuj liczb z kropką dziesiętną, nie dawaj wstępu, nie przeczysz sobie („ale…, ale…”). Gdy żaden wynik nie ma 45% szans, napisz, że mecz jest otwarty i dlaczego. " +
+      "Przewaga własnego boiska jest w każdym meczu taka sama, więc nie podawaj jej w procentach i nie rób z niej głównego powodu; wspomnij ją co najwyżej słowem „u siebie”. Każdy opis ma brzmieć inaczej, bo opiera się na innych czynnikach tego meczu. Zakazy: nie wymieniaj kilku statystyk po przecinku, nie pisz „pkt/mecz”, nie cytuj liczb z kropką dziesiętną, nie dawaj wstępu, nie przeczysz sobie („ale…, ale…”). Gdy żaden wynik nie ma 45% szans, napisz, że mecz jest otwarty i dlaczego. " +
       "Typ modelu jest nienaruszalny: tłumaczysz go, nie oceniasz. Opierasz się WYŁĄCZNIE na dostarczonych danych, bez kontuzji, składów, transferów i historii spoza danych. Litera W w formie to wygrana, R remis, P porażka. " +
       "Nie zachęcasz do zakładów, nie podajesz kursów. Piszesz naturalną polszczyzną, jak dobry komentator, bez żargonu. Zwracasz wyłącznie jeden obiekt JSON, bez markdown.";
     const user = `Mecze:\n${JSON.stringify(items)}\n\nZwróć JSON: {"uzasadnienia":[{"id":"id meczu","tekst":"analiza, najwyżej 300 znaków"}]}`;

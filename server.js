@@ -1465,6 +1465,108 @@ async function pushRoute(p, body) {
   return { ok: true };
 }
 
+
+// ---------- analiza meczu na żywo ----------
+// Model: oczekiwane gole z modelu przedmeczowego (Dixon-Coles) rozkładane na minuty; korekta Bayesa (gamma-Poisson) o to, jak drużyna
+// rzeczywiście atakuje (xG ze strzałów), kartki czerwone, stan meczu. Pozostałe gole ~ Poisson -> szanse na wynik końcowy.
+const LV_SHOT = { sot: 0.30, off: 0.035, blk: 0.045, corner: 0.03 }, LV_K = 4;
+const lvF = (t) => Math.pow(Math.min(Math.max(t, 0), 90) / 90, 1.1); // jaka część goli pada do minuty t (lekko rośnie pod koniec)
+const poisPmf = (l, n = 10) => { const a = [Math.exp(-l)]; for (let k = 1; k <= n; k++) a.push(a[k - 1] * l / k); return a; };
+function lvGameMinute(ts) { // minuta gry z godziny startu (Transfermarkt nie podaje zegara)
+  const e = (Date.now() / 1000 - ts) / 60;
+  if (e <= 47) return { min: Math.max(0, Math.min(45, e)), period: 1 };
+  if (e <= 62) return { min: 45, period: "ht" };
+  return { min: Math.min(95, e - 15), period: 2 };
+}
+function lvStatsOf(d) {
+  const g = (c) => ({ poss: c?.gameStatistics?.possessionPercentage, shots: c?.goalStatistics?.totalShotAttempts, sot: c?.goalStatistics?.onTargetShotAttempts,
+    off: c?.goalStatistics?.offTargetShotAttempts, blk: c?.goalStatistics?.blockedShotAttempts, corners: c?.setPieceStatistics?.cornersTaken,
+    yellow: c?.gameStatistics?.yellowCards, red: c?.gameStatistics?.redCards, saves: c?.defensiveStatistics?.saves });
+  const h = g(d.homeClub?.clubStatistics), a = g(d.awayClub?.clubStatistics);
+  return h.shots == null && h.sot == null ? null : { h, a };
+}
+const lvXg = (x) => (x.sot || 0) * LV_SHOT.sot + (x.off || 0) * LV_SHOT.off + (x.blk || 0) * LV_SHOT.blk + (x.corners || 0) * LV_SHOT.corner;
+function lvProbs(lhRem, laRem, gh, ga) { // rozkład wyniku końcowego przy pozostałych golach ~ Poisson
+  const ph = poisPmf(lhRem), pa = poisPmf(laRem); let p1 = 0, px = 0, p2 = 0, over25 = 0, btts = 0, eh = 0, ea = 0; const sc = [];
+  for (let i = 0; i < ph.length; i++) for (let j = 0; j < pa.length; j++) {
+    const p = ph[i] * pa[j], H = gh + i, A = ga + j;
+    if (H > A) p1 += p; else if (H < A) p2 += p; else px += p;
+    if (H + A > 2.5) over25 += p; if (H > 0 && A > 0) btts += p; eh += p * H; ea += p * A; sc.push([H, A, p]);
+  }
+  const z = p1 + px + p2; sc.sort((x, y) => y[2] - x[2]);
+  return { p1: p1 / z, px: px / z, p2: p2 / z, over25: over25 / z, btts: btts / z, exp: [eh / z, ea / z], top: sc.slice(0, 3).map(([H, A, p]) => ({ score: [H, A], p: p / z })) };
+}
+function lvModel(pre, t, gh, ga, redH, redA, st) { // pre: {xgH, xgA}; t: minuta; zwraca szanse + składowe
+  const r = 1 - lvF(t), el = lvF(t);
+  const xgH = st ? lvXg(st.h) : 0, xgA = st ? lvXg(st.a) : 0;
+  const clip = (v) => Math.min(1.8, Math.max(0.6, v));
+  const mH = st && el > 0.02 ? clip((LV_K + xgH) / (LV_K + pre.xgH * el)) : 1, mA = st && el > 0.02 ? clip((LV_K + xgA) / (LV_K + pre.xgA * el)) : 1;
+  const d = gh - ga, trail = (g) => 1 + 0.06 * Math.min(2, Math.max(-2, g)); // przegrywający atakuje chętniej
+  const redF = (own, opp) => Math.pow(0.72, own) * Math.pow(1.28, opp);
+  const lh = pre.xgH * r * mH * trail(-d) * redF(redH, redA), la = pre.xgA * r * mA * trail(d) * redF(redA, redH);
+  const pr = lvProbs(lh, la, gh, ga), none = Math.exp(-(lh + la));
+  return { ...pr, lam: [lh, la], mult: [mH, mA], liveXg: [xgH, xgA], next: { home: lh / (lh + la || 1) * (1 - none), away: la / (lh + la || 1) * (1 - none), none } };
+}
+async function liveAnalysis(id) {
+  const season = await tmSeason(), x = season.matches.find((m) => m.match_id === id);
+  if (!x) throw new HttpErr(404, "Nie znaleziono meczu");
+  const status = x.status === "finished" ? "finished" : x.status === "notstarted" && x.timestamp > Date.now() / 1000 ? "notstarted" : "inprogress";
+  if (status !== "inprogress") return { live: false, status };
+  const d = await tmCall(`/game/${encodeURIComponent(id)}`, 30000);
+  const model = tipModel(season), pre = model.P(x.home_team.team_id, x.away_team.team_id), { min, period } = lvGameMinute(x.timestamp);
+  const home = String(d.homeClub?.clubId), acts = (d.actions || []).filter((a) => a.type === "GOAL" || a.type === "CARD");
+  const st = lvStatsOf(d);
+  let gh = x.home ?? d.score?.home ?? 0, ga = x.away ?? d.score?.away ?? 0;
+  const mins = acts.map((a) => a.minute).filter((m) => Number.isFinite(m)), tNow = Math.max(min, ...mins, 0);
+  const redOf = (isH) => acts.filter((a) => a.type === "CARD" && a.actionId !== 301 && (String(a.clubId) === home) === isH).length;
+  const redH = Math.max(redOf(true), st?.h.red || 0), redA = Math.max(redOf(false), st?.a.red || 0);
+  const now = lvModel(pre, tNow, gh, ga, redH, redA, st);
+  // oś czasu: co 5 min, z samego wyniku i kartek (bez statystyk z przeszłości – tych nie mamy), ostatni punkt = pełny model
+  const goals = acts.filter((a) => a.type === "GOAL").map((a) => ({ m: a.minute, h: String(a.clubId) === home })).sort((p, q) => p.m - q.m);
+  const goalsOk = goals.filter((g) => g.h).length === gh && goals.filter((g) => !g.h).length === ga;
+  const cards = acts.filter((a) => a.type === "CARD" && a.actionId !== 301).map((a) => ({ m: a.minute, h: String(a.clubId) === home }));
+  const line = [];
+  for (let t = 0; t < tNow; t += 5) {
+    const gg = goalsOk ? goals.filter((g) => g.m <= t) : [], H = gg.filter((g) => g.h).length, A = gg.length - H;
+    const rh = cards.filter((c) => c.m <= t && c.h).length, ra = cards.filter((c) => c.m <= t && !c.h).length;
+    const q = lvModel(pre, t, goalsOk ? H : 0, goalsOk ? A : 0, rh, ra, null); line.push({ t, p1: q.p1, px: q.px, p2: q.p2 });
+  }
+  line.push({ t: Math.round(tNow), p1: now.p1, px: now.px, p2: now.p2 });
+  const sh = st ? lvXg(st.h) : 0, sa = st ? lvXg(st.a) : 0, tot = sh + sa;
+  return { live: true, id: "tm-" + id, home: x.home_team.name, away: x.away_team.name, score: [gh, ga], minute: Math.round(tNow), period,
+    pre: { p1: pre.p1, px: pre.px, p2: pre.p2, xg: [pre.xgH, pre.xgA] }, now: { p1: now.p1, px: now.px, p2: now.p2, over25: now.over25, btts: now.btts, exp: now.exp, top: now.top, next: now.next },
+    xgLive: st ? [sh, sa] : null, pressure: st && tot > 0.05 ? sh / tot : null, stats: st, reds: [redH, redA], mult: now.mult, timeline: line, hasStats: !!st };
+}
+const LVAI = new Map(); // komentarz AI do meczu (pamięć)
+function liveCommentFacts(a) {
+  const s = a.stats, f = (x) => (x == null ? "brak danych" : x);
+  return { mecz: `${a.home} – ${a.away}`, wynik: a.score.join(":"), minuta: a.minute, kartki_czerwone: { gospodarze: a.reds[0], goscie: a.reds[1] },
+    szanse_przed_meczem_proc: [a.pre.p1, a.pre.px, a.pre.p2].map((v) => Math.round(v * 100)), szanse_teraz_proc: [a.now.p1, a.now.px, a.now.p2].map((v) => Math.round(v * 100)),
+    spodziewany_wynik_koncowy: a.now.exp.map((v) => +v.toFixed(1)), najbardziej_prawdopodobne_wyniki: a.now.top.map((t) => `${t.score.join(":")} (${Math.round(t.p * 100)}%)`),
+    xG_na_zywo: a.xgLive ? a.xgLive.map((v) => +v.toFixed(2)) : "brak", napor_gospodarzy_proc: a.pressure == null ? "brak" : Math.round(a.pressure * 100),
+    statystyki: s ? { posiadanie: [f(s.h.poss), f(s.a.poss)], strzaly: [f(s.h.shots), f(s.a.shots)], celne: [f(s.h.sot), f(s.a.sot)], rozne: [f(s.h.corners), f(s.a.corners)], zolte: [f(s.h.yellow), f(s.a.yellow)] } : "brak" };
+}
+function liveComment(a) { // zwraca {text, pending}; generuje w tle (cache 4 min lub do zmiany wyniku/kartek)
+  const key = `${a.score.join(":")}|${a.reds.join(",")}|${Math.floor(a.minute / 10)}`, c = LVAI.get(a.id);
+  if (c && c.key === key && Date.now() - c.at < 4 * 60000 && c.text) return { text: c.text, pending: false };
+  if (c?.running) return { text: c.text || null, pending: !c.text, err: c.err };
+  if (!NV_KEY || analysisLog.filter((t) => Date.now() - t < HOUR).length >= 18) return { text: c?.text || null, pending: false, err: NV_KEY ? "limit zapytań AI na godzinę" : null };
+  const rec = c || {}; rec.running = true; rec.err = null; LVAI.set(a.id, rec); analysisLog.push(Date.now());
+  nvidia([{ role: "system", content: "Jesteś komentatorem piłkarskim. Piszesz po polsku, zwięźle i konkretnie. Opierasz się WYŁĄCZNIE na przekazanych liczbach, niczego nie zmyślasz (nie znasz składów ani przebiegu akcji). To nie jest porada do zakładów." },
+    { role: "user", content: `Opisz w 3 krótkich zdaniach, co dzieje się w tym meczu na żywo: kto ma przewagę i na czym ona polega (strzały, xG, posiadanie), jak wynik i kartki zmieniły szanse względem prognozy przed meczem, i czego można się spodziewać do końca. Bez nagłówków i list, sam tekst.\n\n${JSON.stringify(liveCommentFacts(a))}` }],
+    { think: false, maxTokens: 500, timeout: 60000 })
+    .then((t) => { rec.text = String(t).trim(); rec.key = key; rec.at = Date.now(); })
+    .catch((e) => { rec.err = String(e.message || e); })
+    .finally(() => { rec.running = false; });
+  return { text: rec.text || null, pending: true };
+}
+async function liveRoute(id) {
+  const a = await liveAnalysis(id);
+  if (!a.live) return a;
+  a.comment = liveComment(a);
+  return a;
+}
+
 let lastTick = 0, tickRunning = false, lastTickInfo = null;
 async function tick(force = false) { // budzi serwis, odświeża dane meczowe i pilnuje powiadomień o meczach
   if (tickRunning) return { skipped: "trwa", last: lastTickInfo };
@@ -1578,6 +1680,7 @@ async function route(p, qs = new URLSearchParams()) {
   }
   if (p === "/api/profiles") return { status: 200, data: await profilesRoute() };
   if ((m = p.match(/^\/api\/recap(?:\/(\d+))?$/))) return { status: 200, data: await recapRoute(m[1] ? +m[1] : undefined) };
+  if ((m = p.match(/^\/api\/live-analysis\/tm-(\d+)$/))) return { status: 200, data: await liveRoute(m[1]) };
   if (p === "/api/tips") return { status: 200, data: await tipsRoute() };
   if (p === "/api/forecasts") return { status: 200, data: await forecastsRoute() };
   if ((m = p.match(/^\/api\/tip\/tm-(\d+)$/))) return { status: 200, data: await tipRoute(m[1]) };

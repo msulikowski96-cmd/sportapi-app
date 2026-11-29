@@ -1153,7 +1153,13 @@ let reasonCols = null;
 const ensureReasonCols = () => (reasonCols ||= ensureTipsSchema()
   .then(() => sql(`ALTER TABLE ai_tips ADD COLUMN IF NOT EXISTS reason text, ADD COLUMN IF NOT EXISTS reason_key text, ADD COLUMN IF NOT EXISTS reason_at timestamptz`))
   .catch((e) => { reasonCols = null; throw e; }));
-const reasonKey = (r) => `${r.pick}:${Math.round(r.p_home * 20)}:${Math.round(r.p_draw * 20)}:${Math.round(r.p_away * 20)}`; // nowe uzasadnienie, gdy typ zmieni się o ≥5 pkt proc.
+const reasonKey = (r) => `v2:${r.pick}:${Math.round(r.p_home * 20)}:${Math.round(r.p_draw * 20)}:${Math.round(r.p_away * 20)}`; // nowe uzasadnienie, gdy typ zmieni się o ≥5 pkt proc.
+function trimReason(t, n = 300) { // twardy limit znaków, cięcie na końcu zdania
+  t = String(t).replace(/\s+/g, " ").trim(); if (t.length <= n) return t;
+  const cut = t.slice(0, n), i = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "), /[.!?]$/.test(cut) ? n - 1 : -1);
+  if (i > 100) return cut.slice(0, i + 1);
+  return cut.slice(0, cut.lastIndexOf(" ")).replace(/[,;:\s]+$/, "") + "…";
+}
 function teamFacts(season, id, P) {
   const fin = season.matches.filter((m) => m.status === "finished" && m.home != null && (m.home_team.team_id === id || m.away_team.team_id === id)).sort((a, b) => a.timestamp - b.timestamp);
   const res = (m) => { const h = m.home_team.team_id === id, gf = h ? m.home : m.away, ga = h ? m.away : m.home;
@@ -1192,16 +1198,16 @@ function reasonsJob() { // dopisuje uzasadnienia AI do zapisanych typów (po 3 m
         gospodarze: side(r.home_id, r.home), goscie: side(r.away_id, r.away), mecze_bezposrednie_w_sezonie: h2h };
     });
     const system = `Jesteś analitykiem piłkarskim. Model statystyczny wytypował mecze rozgrywek: ${COMPS[comp()].name}. Krótko i rzeczowo wyjaśniasz kibicowi, DLACZEGO model daje taki typ. ` +
-      "Na mecz 2–3 zdania (najwyżej ok. 60 słów): podaj 2–3 najważniejsze powody z danych, np. formę, grę u siebie lub na wyjeździe, siłę ataku i obrony, wartość kadry, styl gry, mecze bezpośrednie. " +
+      "Na mecz napisz ANALIZĘ, dlaczego taki typ: 1–2 zdania, łącznie NAJWYŻEJ 300 znaków (to twardy limit). Zacznij od głównego powodu i poprzyj go konkretną liczbą z danych (miejsce w tabeli, bilans bramek, forma, siła ataku lub obrony, wartość kadry), a potem dodaj drugi argument albo zastrzeżenie, np. słabszy wyjazd rywala albo wyrównane szanse. Bez wstępów typu „model uważa”. " +
       "Gdy typ ma mniej niż 45% szans, powiedz wprost, że wyraźnego faworyta nie ma. Nie zmieniaj typu modelu i nie przeczysz mu. " +
       "Opierasz się WYŁĄCZNIE na dostarczonych danych: nie wymyślasz kontuzji, składów, transferów ani historii spoza danych. Litera W w formie to wygrana, R remis, P porażka. " +
       "Nie zachęcasz do zakładów, nie podajesz kursów ani stawek. Piszesz po polsku, językiem kibica, bez żargonu statystycznego. Zwracasz wyłącznie jeden obiekt JSON, bez markdown.";
-    const user = `Mecze:\n${JSON.stringify(items)}\n\nZwróć JSON: {"uzasadnienia":[{"id":"id meczu","tekst":"2-3 zdania"}]}`;
+    const user = `Mecze:\n${JSON.stringify(items)}\n\nZwróć JSON: {"uzasadnienia":[{"id":"id meczu","tekst":"analiza, najwyżej 300 znaków"}]}`;
     const text = await nvidia([{ role: "system", content: system }, { role: "user", content: user }], { think: false, maxTokens: 1500, timeout: 120000 }), out = parseJson(text);
     st.REASON_ERR = out?.uzasadnienia?.length ? null : "nieczytelna odpowiedź AI: " + String(text).slice(0, 300);
     for (const u of out?.uzasadnienia || []) {
       const r = todo.find((x) => x.match_id === String(u.id)); if (!r || !u.tekst) continue;
-      await sql(`UPDATE ai_tips SET reason = $3, reason_key = $4, reason_at = now() WHERE comp = $1 AND match_id = $2`, [comp(), r.match_id, String(u.tekst).slice(0, 700), reasonKey(r)]);
+      await sql(`UPDATE ai_tips SET reason = $3, reason_key = $4, reason_at = now() WHERE comp = $1 AND match_id = $2`, [comp(), r.match_id, trimReason(u.tekst, 300), reasonKey(r)]);
     }
     st.TIPS_AT = 0;
   })().catch((e) => { st.REASON_ERR = String(e.message || e); }).finally(() => { st.REASONJOB = null; });

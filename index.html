@@ -131,6 +131,7 @@
   .fct { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:10px; align-items:center; margin-top:8px; }
   .fct .ft { display:flex; align-items:center; gap:6px; min-width:0; } .fct .ft b { font-size:13.5px; font-weight:700; line-height:1.2; overflow-wrap:break-word; hyphens:manual; } .fct .ft.r { justify-content:flex-end; text-align:right; }
   .fct .pk { display:flex; flex-direction:column; align-items:center; min-width:52px; } .fct .pk b { font-size:38px; font-weight:900; font-stretch:68%; line-height:1; color:var(--acc); } .fct .pk span { font-size:11.5px; color:var(--mut); }
+  .sbp { margin:12px 0 0; padding:10px 12px; border-radius:8px; box-shadow:inset 0 0 0 1px rgba(238,243,234,.22); } .sbp .l { font-weight:700; } .sbp .o { float:right; color:var(--acc); font-weight:800; } .sbp p { margin:6px 0 0; font-size:13px; color:var(--mut); line-height:1.4; } .sbp .won { color:#7bd88f; } .sbp .lost { color:#f07b6b; }
   .mkc { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0 0; } .mkc span { font-size:12.5px; line-height:1.3; padding:5px 9px; border-radius:6px; box-shadow:inset 0 0 0 1px rgba(238,243,234,.28); } .mkc span b { color:var(--acc); margin-left:4px; font-weight:700; } .mkc span i { font-style:normal; color:var(--mut); margin-left:4px; font-size:11.5px; }
   .why { font-size:14px; line-height:1.55; margin:12px 0 0; } .fcard .lnk { font-size:12.5px; color:var(--acc); font-weight:600; margin-top:10px; }
   .dots::after { content:"…"; animation:pulse 1.4s infinite; }
@@ -503,6 +504,35 @@ function mkStatsCard(list) {
   const rows = order.filter((g) => groups[g]).map((g) => `<h3>${g}</h3>` + groups[g].sort((a, b) => a.id.localeCompare(b.id)).map((x) => `<div class="tr" style="grid-template-columns:1fr auto auto"><span>${esc(x.label.replace(/^[^:]+: /, "").replace("Podwójna szansa ", ""))}</span><span class="mini">trafia w <b style="color:var(--txt)">${pc(x.acc)}</b> (${x.n})</span><span class="mini">zawsze to samo: ${pc(x.base)}</span></div>`).join("")).join("");
   return `<div class="card"><h3 style="margin-top:0">Rynki dodatkowe: trafność w historii</h3><p class="mini" style="margin:0">Jak model radził sobie z rynkami bukmacherskimi w tym sezonie (każdy mecz typowany znając tylko wcześniejsze). „Zawsze to samo” to wynik prostej reguły, np. zawsze „poniżej”: tylko rynek, w którym model ją bije, coś dodaje.</p>${rows}</div>`;
 }
+const pcx = (x) => (x == null ? "–" : Math.round(x * 100) + "%");
+const odd = (x) => Number(x).toFixed(2).replace(".", ",");
+function sbChip(sb) {
+  if (!sb || !sb.pick) return "";
+  const res = sb.won === true ? ` <span class="won">✓ weszło</span>` : sb.won === false ? ` <span class="lost">✗ nie weszło</span>` : "";
+  return `<div class="sbp"><span class="o">${odd(sb.pick.odds)}</span><div class="l">Superbet · wybór AI: ${esc(sb.pick.label)}${res}</div>
+    <p>Szansa wg bukmachera ${pcx(sb.pick.pb)}, wg modelu ${pcx(sb.pick.pm)}.${sb.why ? " " + esc(sb.why) : ""}</p></div>`;
+}
+function sbCard(S) {
+  if (!S) return "";
+  const pk = S.saved?.pick, top = S.live?.top || [], rows = (pk ? [] : top.slice(0, 1)).concat(top).filter((x, i, a) => a.findIndex((y) => y.label === x.label) === i);
+  if (!pk && !top.length) return S.live === null && !S.error ? `<div class="card"><h3 style="margin-top:0">Oferta Superbet</h3><p class="mini">Nie znalazłem tego meczu w ofercie Superbet (jeszcze nie ma kursów albo mecz już trwa).</p></div>` : "";
+  const tr = (x) => `<div class="tr" style="grid-template-columns:1fr auto auto auto"><span>${esc(x.label)}</span><span><b>${odd(x.odds)}</b></span><span class="mini">buk. ${pcx(x.pb)}</span><span class="mini">model ${pcx(x.pm)}</span></div>`;
+  const ex = S.saved?.exp || S.live?.exp;
+  return `<div class="card"><h3 style="margin-top:0">Oferta Superbet: wybór AI</h3>
+    ${pk ? sbChip({ pick: pk, why: S.saved.why, won: S.won }) : ""}
+    ${ex ? `<p class="mini" style="margin:10px 0 0">Model spodziewa się: ${ex.gole} goli${ex.rozne ? `, ${ex.rozne} rożnych` : ""}${ex.kartki ? `, ${ex.kartki} kartek` : ""}.</p>` : ""}
+    ${top.length ? `<h3>Inne mocne zdarzenia (kursy na teraz)</h3>${top.slice(0, 6).map(tr).join("")}` : ""}
+    <p class="mini" style="margin:10px 0 0">„Buk.” to szansa wynikająca z kursu po odjęciu marży, „model” to ocena aplikacji. Bukmacher zwykle ocenia trafniej niż model, więc to analiza, a nie pewniak ani porada do gry. 18+. Hazard może uzależniać.</p></div>`;
+}
+function sbStatsCard(x) {
+  if (!x || !x.n) return `<div class="card"><h3 style="margin-top:0">Wybory z oferty Superbet</h3><p class="mini" style="margin:0">Jeszcze żaden wybór nie został rozliczony. Wynik pojawi się tu po pierwszych meczach.</p></div>`;
+  return `<div class="card"><h3 style="margin-top:0">Wybory z oferty Superbet: wyniki</h3>
+    <div class="tr" style="grid-template-columns:1fr auto"><span>Rozliczone wybory</span><b>${x.n}</b></div>
+    <div class="tr" style="grid-template-columns:1fr auto"><span>Weszło</span><b>${x.won} (${pcx(x.acc)})</b></div>
+    <div class="tr" style="grid-template-columns:1fr auto"><span>Średni kurs</span><b>${odd(x.avgOdds)}</b></div>
+    <div class="tr" style="grid-template-columns:1fr auto"><span>Bilans przy stawce 1 zł na każdy wybór</span><b>${x.balance >= 0 ? "+" : ""}${x.balance.toFixed(2).replace(".", ",")} zł</b></div>
+    <p class="mini" style="margin:8px 0 0">Bilans pokazuje, czy wybory w ogóle mają sens: przy trafności poniżej 1/średni kurs wychodzi się na minus.</p></div>`;
+}
 function tipCard(d, hn, an) {
   const t = d.tip; if (!t) return "";
   const rel = (x) => { const v = Math.round((Math.exp(x) - 1) * 100); return (v >= 0 ? "+" : "") + v + "%"; };
@@ -546,6 +576,7 @@ async function showTips() {
         <div class="kpis"><div class="kpi"><b>${pct(B.acc)}</b><span>trafionych (${B.hit} z ${B.n})</span></div><div class="kpi"><b>${pct(B.exact)}</b><span>dokładny wynik</span></div><div class="kpi"><b>${pct(B.baseHome)}</b><span>„zawsze gospodarz”</span></div><div class="kpi"><b>${pct(B.baseValue)}</b><span>„wygra droższa kadra”</span></div></div>
         ${B.rounds.length ? `<div style="display:flex;gap:4px;align-items:flex-end;height:86px;margin-top:14px">${bars}</div><p class="mini" style="margin:4px 0 0">Trafność w kolejnych kolejkach (żółte: co najmniej połowa).</p>` : ""}
         <p class="mini" style="margin:8px 0 0">Model typuje każdą kolejkę, znając tylko mecze rozegrane wcześniej. Parametry modelu dobrano jednak na tych samych meczach, więc wynik na żywo może wyjść trochę słabiej.</p></div>
+      ${sbStatsCard(d.sb)}
       ${mkStatsCard(d.markets)}
       ${learnCard(d.learn)}
       ${d.upcoming.length ? `<div class="card"><h3 style="margin-top:0">Najbliższe typy</h3>${d.upcoming.map(row).join("")}</div>` : ""}
@@ -625,7 +656,7 @@ async function showForecasts(silent) {
         h += `<div class="card fcard" data-id="${m.id}">
           <div class="mini">${fcFilter === "top" ? esc(dd) + ", " : ""}${fmtTime(ts)}${m.started ? " · mecz już się rozpoczął" : ""}</div>
           <div class="fct"><div class="ft">${badge(m.home, 30)}<b>${esc(m.home)}</b></div><div class="pk"><span>typ</span><b>${m.pick}</b><span>${m.score.join(":")}</span></div><div class="ft r"><b>${esc(m.away)}</b>${badge(m.away, 30)}</div></div>
-          ${probBar(m, m.home, m.away)}${mkChips(m.mk)}${why}<div class="lnk">Szczegóły meczu ›</div></div>`;
+          ${probBar(m, m.home, m.away)}${sbChip(m.sb)}${mkChips(m.mk)}${why}<div class="lnk">Szczegóły meczu ›</div></div>`;
       }
     }
     h += await pushCard();
@@ -709,7 +740,7 @@ function cmpRows(defs, A, B) {
 }
 async function showPreview(id, tries = 0) {
   try {
-    const [d, P, T, M] = await Promise.all([api(`/api/preview/${id}`), api("/api/profiles").catch(() => null), api(`/api/tip/${id}`).catch(() => null), api(`/api/markets/${id}`).catch(() => null)]);
+    const [d, P, T, M, SBD] = await Promise.all([api(`/api/preview/${id}`), api("/api/profiles").catch(() => null), api(`/api/tip/${id}`).catch(() => null), api(`/api/markets/${id}`).catch(() => null), api(`/api/sb/${id}`).catch(() => null)]);
     const e = d.event, hn = e.homeTeam.name, an = e.awayTeam.name;
     const formRow = (t) => `<div class="chips">${[...t.form].reverse().map((m) => `<div class="chip ${m.res}" title="${esc(m.opponent)} ${m.gf}:${m.ga}">${m.res}</div>`).join("")}</div>`;
     const tr = (t) => t.table ? `${t.table.position}. miejsce · ${t.table.points} pkt · bramki ${t.table.scoresFor}:${t.table.scoresAgainst}` : "";
@@ -719,6 +750,7 @@ async function showPreview(id, tries = 0) {
     let h = `<button class="btn back" id="bk">‹ Wróć</button><div class="card">${head(e, fmtTime(e.startTimestamp))}<div class="sub">Zaplanowany · ${esc(fmtDay(e.startTimestamp))}</div>
       <div class="grid2" style="margin-top:12px"><div><div class="mini">${esc(tr(d.home))}</div>${formRow(d.home)}</div><div style="text-align:right"><div class="mini">${esc(tr(d.away))}</div><div class="chips" style="justify-content:flex-end">${[...d.away.form].reverse().map((m) => `<div class="chip ${m.res}" title="${esc(m.opponent)} ${m.gf}:${m.ga}">${m.res}</div>`).join("")}</div></div></div>`;
     if (T?.tip) h += `</div>${tipCard(T, hn, an)}<div class="card">`;
+    if (SBD) h += `</div>${sbCard(SBD)}<div class="card">`;
     if (M?.markets) h += `</div>${marketsCard(M)}<div class="card">`;
     if (A && B) {
       const keys = ["gf", "ga", "poss", "passAcc", "shots", "shotsAg", "corners", "fouls"], defs = keys.map((k) => P.defs.find((x) => x.key === k));

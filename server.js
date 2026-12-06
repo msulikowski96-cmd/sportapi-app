@@ -1136,7 +1136,7 @@ async function tipsRoute() {
   const T = (r) => ({ id: "tm-" + r.match_id, round: r.round, kickoff: r.kickoff, home: r.home, away: r.away, p1: r.p_home, px: r.p_draw, p2: r.p_away, pick: r.pick,
     score: [r.score_h, r.score_a], res: r.settled_at ? [r.res_h, r.res_a] : null, correct: r.correct, exact: r.exact });
   await loadLearn();
-  return { db: !!DB_URL, since: rows.length ? rows[rows.length - 1].created_at : null, live, backtest: bt, learn: learnState(), markets: (() => { try { return Object.values(mkBacktest(season)); } catch { return []; } })(),
+  return { db: !!DB_URL, since: rows.length ? rows[rows.length - 1].created_at : null, live, backtest: bt, learn: learnState(), sb: await sbStats().catch(() => null), markets: (() => { try { return Object.values(mkBacktest(season)); } catch { return []; } })(),
     upcoming: rows.filter((r) => !r.settled_at && Date.parse(r.kickoff) > Date.now()).reverse().map(T), recent: set.slice(0, 40).map(T) };
 }
 async function tipRoute(matchId) {
@@ -1225,12 +1225,14 @@ async function forecastsRoute() {
   const rows = [...stored.values()].filter((r) => !r.settled_at && Date.parse(r.kickoff) > now - 3 * HOUR).sort((a, b) => Date.parse(a.kickoff) - Date.parse(b.kickoff));
   const pending = rows.filter((r) => Date.parse(r.kickoff) > now && (!r.reason || r.reason_key !== reasonKey(r))).length;
   if (pending) reasonsJob();
+  if (rows.some((r) => !r.sb_pick && Date.parse(r.kickoff) > now + HOUR)) sbJob();
   const next = season.matches.filter((m) => m.status === "notstarted").sort((a, b) => a.timestamp - b.timestamp)[0];
   let mkFor = () => [];
   try { const model = tipModel(season), hist = mkBacktest(season); mkFor = (r) => mkBest(marketsFor(season, r.home_id, r.away_id, model, restDr(r.home_id, r.away_id, Date.parse(r.kickoff) / 1000)), hist); } catch {}
   return { db: !!DB_URL, ai: !!NV_KEY, pending, aiError: CS().REASON_ERR || null, aiRunning: !!CS().REASONJOB, nextMatch: next ? next.timestamp : null,
     matches: rows.map((r) => ({ mk: mkFor(r), id: "tm-" + r.match_id, round: r.round, kickoff: r.kickoff, home: r.home, away: r.away, p1: r.p_home, px: r.p_draw, p2: r.p_away, pick: r.pick,
       score: [r.score_h, r.score_a], xg: [r.xg_home, r.xg_away], started: Date.parse(r.kickoff) <= now,
+      sb: (() => { try { const x = r.sb_pick && JSON.parse(r.sb_pick); return x?.pick ? { pick: x.pick, why: x.why, won: r.sb_won } : null; } catch { return null; } })(),
       reason: r.reason && r.reason_key === reasonKey(r) ? r.reason : null, staleReason: r.reason && r.reason_key !== reasonKey(r) ? r.reason : null })) };
 }
 
@@ -1817,6 +1819,173 @@ async function marketsRoute(id) {
   return { home: m.home_team.name, away: m.away_team.name, kickoff: m.timestamp, markets: mk, best: mkBest(mk, hist, 4, 0.55), hist, gamesLoaded: CS().GAMES.map.size };
 }
 
+// ---------- oferta Superbet: AI wybiera najpewniejsze zdarzenie z oferty na mecz ----------
+// Publiczna oferta przedmeczowa Superbet (JSON). Kursy → szansa wg bukmachera (bez marży); model aplikacji → druga ocena; AI wybiera jedno zdarzenie z listy.
+const SB_BASE = "https://production-superbet-offer-pl.freetls.fastly.net/v2/pl-PL";
+const SB = { list: null, at: 0, running: null, ev: new Map() };
+const sbClean = (s) => String(s || "").replace(/&amp;/g, "&").replace(/&#39;/g, "'");
+const sbNorm = (s) => norm(sbClean(s)).replace(/\b(fc|ks|sk|cf|ac|afc|fk|nk|sc|cd|club|klub|ssc|as|rc|sv|vfl|vfb|bk|if|tc|sl|cp|ud|sd)\b/g, " ").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+function sbSim(a, b) {
+  a = sbNorm(a); b = sbNorm(b); if (!a || !b) return 0; if (a === b) return 1; if (a.includes(b) || b.includes(a)) return 0.9;
+  const A = new Set(a.split(" ").filter((w) => w.length > 2)), B = b.split(" ").filter((w) => w.length > 2), hit = B.filter((w) => A.has(w) || [...A].some((x) => x.length > 4 && w.length > 4 && (x.startsWith(w.slice(0, 5)) || w.startsWith(x.slice(0, 5))))).length;
+  return hit / Math.max(A.size, B.length, 1);
+}
+async function sbList() {
+  if (SB.list && Date.now() - SB.at < 15 * 60000) return SB.list;
+  SB.running ||= (async () => {
+    const f = (d) => d.toISOString().slice(0, 19).replace("T", "+"), s = new Date(Date.now() - 3 * HOUR), e = new Date(Date.now() + 8 * 86400000);
+    const r = await fetch(`${SB_BASE}/events/by-date?currentStatus=active&offerState=prematch&startDate=${f(s)}&endDate=${f(e)}`, { signal: AbortSignal.timeout(40000) });
+    if (!r.ok) throw new HttpErr(502, "Superbet: " + r.status);
+    const d = await r.json();
+    SB.list = (d.data || []).filter((x) => String(x.matchName || "").includes("·")).map((x) => ({ id: x.eventId, name: sbClean(x.matchName), t: Date.parse(x.utcDate) / 1000, sport: x.sportId, n: x.marketCount }));
+    SB.at = Date.now();
+    return SB.list;
+  })().finally(() => { SB.running = null; });
+  return SB.running;
+}
+async function sbFind(home, away, ts) {
+  const list = await sbList(); let best = null;
+  for (const e of list) {
+    if (Math.abs(e.t - ts) > 4 * 3600) continue;
+    const [h, a] = e.name.split("·"), sc = sbSim(home, h) + sbSim(away, a);
+    if (sc >= 1.2 && (!best || sc > best.sc)) best = { ...e, sc, home: h.trim(), away: a.trim() };
+  }
+  return best;
+}
+async function sbOdds(id) {
+  const c = SB.ev.get(id); if (c && Date.now() - c.at < 10 * 60000) return c.odds;
+  const r = await fetch(`${SB_BASE}/events/${id}`, { signal: AbortSignal.timeout(30000) });
+  if (!r.ok) throw new HttpErr(502, "Superbet: " + r.status);
+  const odds = ((await r.json()).data?.[0]?.odds || []).filter((o) => o.status === "active" && o.price > 1);
+  SB.ev.set(id, { at: Date.now(), odds }); if (SB.ev.size > 200) SB.ev.delete(SB.ev.keys().next().value);
+  return odds;
+}
+// rozstrzyganie zdarzenia po meczu: k = rodzaj, h/a = gole, co/cd = rożne/kartki łącznie
+function sbWon(k, r) {
+  const v = (x, line, over) => (x == null ? null : over ? x > line : x < line);
+  switch (k.t) {
+    case "1x2": return (r.h > r.a ? "1" : r.h < r.a ? "2" : "X") === k.o;
+    case "dc": return k.o.includes(r.h > r.a ? "1" : r.h < r.a ? "2" : "X");
+    case "g": return v(r.h + r.a, k.line, k.over);
+    case "btts": return (r.h > 0 && r.a > 0) === k.yes;
+    case "tg": return v(k.side === "h" ? r.h : r.a, k.line, k.over);
+    case "ts": return ((k.side === "h" ? r.h : r.a) > 0) === k.yes;
+    case "co": return v(r.co, k.line, k.over);
+    case "cd": return v(r.cd, k.line, k.over);
+  }
+  return null;
+}
+async function sbCandidates(season, m) {
+  const ev = await sbFind(m.home_team.name, m.away_team.name, m.timestamp); if (!ev) return null;
+  const odds = await sbOdds(ev.id), hid = m.home_team.team_id, aid = m.away_team.team_id, dr = restDr(hid, aid, m.timestamp), model = tipModel(season);
+  const raw = model.P(hid, aid, true, dr), cal = model.P(hid, aid, false, dr), G = raw.grid, fits = mkFits(season), hist = (() => { try { return mkBacktest(season); } catch { return {}; } })();
+  const gp = (f) => G.reduce((s, [a, b, p]) => s + (f(a, b) ? p : 0), 0);
+  const co = fits.co ? countDist(fits.co, hid, aid) : null, cd = fits.cd ? countDist(fits.cd, hid, aid) : null;
+  const side = (mn) => (sbSim(mn, ev.home) >= sbSim(mn, ev.away) ? "h" : "a");
+  const line = (o) => Number(o.specialBetValue), over = (o) => /powy/i.test(o.name), yes = (o) => /^tak/i.test(o.name);
+  const out = [];
+  for (const o of odds) {
+    const mn = sbClean(o.marketName), id = o.marketId; let k = null, p = null, hk = null;
+    if (id === 547 && ["1", "X", "2"].includes(o.name)) { k = { t: "1x2", o: o.name }; p = { 1: cal.p1, X: cal.px, 2: cal.p2 }[o.name]; }
+    else if (id === 531 && ["1X", "X2", "12"].includes(o.name)) { k = { t: "dc", o: o.name }; p = o.name === "1X" ? cal.p1 + cal.px : o.name === "X2" ? cal.p2 + cal.px : cal.p1 + cal.p2; hk = "dc" + o.name.toLowerCase(); }
+    else if (id === 200734 && o.specialBetValue) { const L = line(o), ov = over(o); k = { t: "g", line: L, over: ov }; p = gp((a, b) => (ov ? a + b > L : a + b < L)); hk = ov ? "g" + L : null; }
+    else if (id === 539) { k = { t: "btts", yes: yes(o) }; const q = gp((a, b) => a > 0 && b > 0); p = k.yes ? q : 1 - q; hk = "btts"; }
+    else if ((id === 544 || id === 535) && o.specialBetValue && /liczba goli$/i.test(mn)) { const s = side(mn.replace(/ - liczba goli$/i, "")), L = line(o), ov = over(o); k = { t: "tg", side: s, line: L, over: ov };
+      p = gp((a, b) => { const x = s === "h" ? a : b; return ov ? x > L : x < L; }); }
+    else if ((id === 2528 || id === 2530) && /strzeli gola$/i.test(mn)) { const s = side(mn.replace(/ strzeli gola$/i, "")); k = { t: "ts", side: s, yes: yes(o) }; const q = gp((a, b) => (s === "h" ? a : b) > 0); p = k.yes ? q : 1 - q; }
+    else if (id === 704 && co && o.specialBetValue) { const L = line(o), ov = over(o); k = { t: "co", line: L, over: ov }; const q = co.pOver(L); p = ov ? q : 1 - q; hk = "co" + L; }
+    else if (id === 690 && cd && o.specialBetValue) { const L = line(o), ov = over(o); k = { t: "cd", line: L, over: ov }; const q = cd.pOver(L); p = ov ? q : 1 - q; hk = "cd" + L; }
+    if (!k || p == null) continue;
+    out.push({ uid: o.uuid, mk: o.marketUuid + ":" + (o.specialBetValue || ""), k, label: sbClean(o.info) || `${mn}: ${o.name}`, odds: o.price, pm: Math.max(0, Math.min(1, p)),
+      hist: hk && hist[hk] ? { acc: hist[hk].acc, base: hist[hk].base, n: hist[hk].n } : null });
+  }
+  const sum = new Map(); for (const c of out) sum.set(c.mk, (sum.get(c.mk) || 0) + 1 / c.odds);
+  for (const c of out) { const s = sum.get(c.mk); c.pb = s > 1 ? 1 / c.odds / s : 1 / c.odds / 1.06; c.p = 0.65 * c.pb + 0.35 * c.pm; c.edge = c.pm * c.odds - 1; }
+  const pool = out.filter((c) => c.odds >= 1.35 && c.odds <= 3.2 && c.pm >= c.pb - 0.04).sort((a, b) => b.p - a.p || b.edge - a.edge);
+  const strong = pool.filter((c) => c.p >= 0.5 && c.pb >= 0.47);
+  return { ev: { id: ev.id, name: ev.name }, strong: (strong.length >= 2 ? strong : pool).slice(0, 5), exp: { gole: +(raw.xgH + raw.xgA).toFixed(2), rozne: co ? +co.mean.toFixed(1) : null, kartki: cd ? +cd.mean.toFixed(1) : null }, all: out.length, top: pool.slice(0, 8) };
+}
+let sbCols = null;
+const ensureSbCols = () => (sbCols ||= ensureTipsSchema()
+  .then(() => sql(`ALTER TABLE ai_tips ADD COLUMN IF NOT EXISTS sb_pick text, ADD COLUMN IF NOT EXISTS sb_at timestamptz, ADD COLUMN IF NOT EXISTS sb_won boolean, ADD COLUMN IF NOT EXISTS sb_done boolean NOT NULL DEFAULT false`))
+  .catch((e) => { sbCols = null; throw e; }));
+const sbShort = (c) => c && { label: c.label, odds: c.odds, p: c.p, pb: c.pb, pm: c.pm, k: c.k, hist: c.hist };
+async function sbAI(items) { // items: [{id, mecz, oczekiwane, kandydaci}] → Map(id → {i, tekst})
+  const system = "Jesteś analitykiem piłkarskim. Dla każdego meczu dostajesz listę zdarzeń z oferty bukmachera z kursem, szansą wg bukmachera (po odjęciu marży), szansą wg modelu statystycznego aplikacji i, jeśli jest, trafnością takiego rynku w historii sezonu. " +
+    "Wybierz JEDNO zdarzenie, które najprawdopodobniej wejdzie, a przy tym nie jest oczywiste (unikaj, gdy szanse są równe, zdarzeń z kursem poniżej 1,45). Preferuj zdarzenia, gdzie model i bukmacher się zgadzają albo model ocenia szansę wyżej. " +
+    "Uzasadnij wybór 1–2 zdaniami, NAJWYŻEJ 250 znaków, prostym językiem kibica, na podstawie podanych liczb (np. oczekiwane gole, rożne, kartki). Nie obiecuj wygranej, nie zachęcaj do gry, nie podawaj stawek i nie oceniaj kursu (bez słów „wartość”, „value”, „pewniak”, „okazja”). " +
+    "Opierasz się wyłącznie na danych. Zwracasz tylko JSON bez markdown.";
+  const user = `Mecze:\n${JSON.stringify(items)}\n\nZwróć JSON: {"wybory":[{"id":"id meczu","nr":numer zdarzenia z listy,"tekst":"uzasadnienie"}]}`;
+  const out = parseJson(await nvidia([{ role: "system", content: system }, { role: "user", content: user }], { think: false, maxTokens: 1200, timeout: 120000 }));
+  return new Map((out?.wybory || []).map((w) => [String(w.id), { i: Number(w.nr), tekst: trimReason(w.tekst || "", 260) }]));
+}
+function sbJob() { // dla zapisanych typów: dobiera zdarzenie z oferty Superbet (po 3 mecze na zapytanie AI); zamraża godzinę przed meczem
+  const st = CS();
+  if (st.SBJOB || !DB_URL) return st.SBJOB || null;
+  st.SBJOB = (async () => {
+    await ensureSbCols();
+    const season = await tmSeason(), byId = new Map(season.matches.map((m) => [String(m.match_id), m])), now = Date.now();
+    const rows = await sql(`SELECT match_id, sb_pick, sb_at, kickoff FROM ai_tips WHERE comp = $1 AND settled_at IS NULL AND kickoff > now() + interval '1 hour' AND kickoff < now() + interval '7 days' ORDER BY kickoff`, [comp()]);
+    const todo = rows.filter((r) => !r.sb_pick || now - Date.parse(r.sb_at) > 12 * HOUR).slice(0, 3);
+    if (!todo.length) return;
+    const items = [], cand = new Map();
+    for (const r of todo) {
+      const m = byId.get(r.match_id); if (!m) continue;
+      let c = null; try { c = await sbCandidates(season, m); } catch (e) { st.SB_ERR = String(e.message || e); continue; }
+      if (!c || !c.top.length || !c.strong.length) { await sql(`UPDATE ai_tips SET sb_pick = $3, sb_at = now() WHERE comp = $1 AND match_id = $2`, [comp(), r.match_id, JSON.stringify({ none: true, ev: c?.ev || null })]); continue; }
+      cand.set(r.match_id, c);
+      items.push({ id: r.match_id, mecz: `${m.home_team.name} – ${m.away_team.name}`, oczekiwane: c.exp,
+        kandydaci: c.strong.map((x, i) => ({ nr: i + 1, zdarzenie: x.label, kurs: x.odds, szansa_buk: Math.round(x.pb * 100), szansa_model: Math.round(x.pm * 100), trafnosc_rynku_w_sezonie: x.hist ? Math.round(x.hist.acc * 100) : undefined })) });
+    }
+    let ai = new Map();
+    if (items.length && NV_KEY) {
+      analysisLog = analysisLog.filter((x) => now - x < HOUR);
+      if (analysisLog.length < 18) { analysisLog.push(now); try { ai = await sbAI(items); st.SB_ERR = null; } catch (e) { st.SB_ERR = String(e.message || e); } }
+    }
+    for (const [mid, c] of cand) {
+      const a = ai.get(mid), i = a && a.i >= 1 && a.i <= c.strong.length ? a.i - 1 : 0, pick = c.strong[i];
+      await sql(`UPDATE ai_tips SET sb_pick = $3, sb_at = now() WHERE comp = $1 AND match_id = $2 AND settled_at IS NULL AND now() < kickoff - interval '1 hour'`,
+        [comp(), mid, JSON.stringify({ ev: c.ev, exp: c.exp, pick: sbShort(pick), why: a ? a.tekst : null, ai: !!a, alt: c.top.filter((x) => x !== pick).slice(0, 4).map(sbShort) })]);
+    }
+    st.TIPS_AT = 0;
+  })().catch((e) => { st.SB_ERR = String(e.message || e); }).finally(() => { st.SBJOB = null; });
+  return st.SBJOB;
+}
+async function sbSettle() { // rozlicza wybrane zdarzenia po meczu (rożne i kartki ze statystyk meczu)
+  if (!DB_URL) return 0;
+  await ensureSbCols();
+  const rows = await sql(`SELECT match_id, sb_pick, res_h, res_a, kickoff FROM ai_tips WHERE comp = $1 AND settled_at IS NOT NULL AND sb_pick IS NOT NULL AND NOT sb_done`, [comp()]);
+  let n = 0;
+  for (const r of rows) {
+    let pk = null; try { pk = JSON.parse(r.sb_pick); } catch {}
+    if (!pk?.pick) { await sql(`UPDATE ai_tips SET sb_done = true WHERE comp = $1 AND match_id = $2`, [comp(), r.match_id]); continue; }
+    const g = CS().GAMES.map.get(String(r.match_id)), hs = g?.home?.st || {}, as = g?.away?.st || {}, num = (x) => (x == null ? null : Number(x));
+    const c1 = num(hs.setPieceStatistics?.cornersTaken), c2 = num(as.setPieceStatistics?.cornersTaken), y1 = num(hs.gameStatistics?.yellowCards), y2 = num(as.gameStatistics?.yellowCards);
+    const res = { h: r.res_h, a: r.res_a, co: c1 != null && c2 != null ? c1 + c2 : null, cd: y1 != null && y2 != null ? y1 + y2 + (num(hs.gameStatistics?.redCards) || 0) + (num(as.gameStatistics?.redCards) || 0) : null };
+    const won = sbWon(pk.pick.k, res);
+    if (won == null && Date.now() - Date.parse(r.kickoff) < 4 * 86400000) continue; // czekamy na statystyki meczu
+    await sql(`UPDATE ai_tips SET sb_won = $3, sb_done = true WHERE comp = $1 AND match_id = $2`, [comp(), r.match_id, won]); n++;
+  }
+  return n;
+}
+async function sbStats() {
+  if (!DB_URL) return null;
+  await ensureSbCols();
+  const rows = await sql(`SELECT sb_pick, sb_won FROM ai_tips WHERE comp = $1 AND sb_done AND sb_won IS NOT NULL ORDER BY kickoff DESC`, [comp()]);
+  const L = rows.map((r) => { try { return { won: r.sb_won, odds: JSON.parse(r.sb_pick).pick.odds, label: JSON.parse(r.sb_pick).pick.label }; } catch { return null; } }).filter(Boolean);
+  const n = L.length, w = L.filter((x) => x.won).length;
+  return { n, won: w, acc: n ? w / n : null, avgOdds: n ? L.reduce((s, x) => s + x.odds, 0) / n : null, balance: L.reduce((s, x) => s + (x.won ? x.odds - 1 : -1), 0) };
+}
+async function sbRoute(id) {
+  const season = await tmSeason(), m = season.matches.find((x) => String(x.match_id) === String(id));
+  if (!m) throw new HttpErr(404, "Nie znaleziono meczu");
+  const stored = (await storedTips()).get(String(id)); let saved = null;
+  try { saved = stored?.sb_pick ? JSON.parse(stored.sb_pick) : null; } catch {}
+  let live = null, err = null;
+  if (m.status === "notstarted") { try { live = await sbCandidates(season, m); } catch (e) { err = String(e.message || e); } }
+  return { saved, savedAt: stored?.sb_at || null, won: stored?.sb_won ?? null, live: live && { ev: live.ev, exp: live.exp, all: live.all, top: live.top.map(sbShort) }, error: err };
+}
+
 let lastTick = 0, tickRunning = false, lastTickInfo = null;
 async function tick(force = false) { // budzi serwis, odświeża dane meczowe i pilnuje powiadomień o meczach
   if (tickRunning) return { skipped: "trwa", last: lastTickInfo };
@@ -1830,7 +1999,7 @@ async function tick(force = false) { // budzi serwis, odświeża dane meczowe i 
     ensureGames(season); info.games = CS().GAMES.map.size;
     for (const c of ["CL", "EL", "UCOL"]) await ALS.run(c, async () => { const s2 = await tmSeason(); await ensureGames(s2); info["games" + c] = CS().GAMES.map.size; }).catch(() => {});
     await ensureGames(season);
-    for (const c of Object.keys(COMPS)) await ALS.run(c, async () => { info["tips" + c] = await syncTips(); CS().TIPSYNC = Date.now(); await reasonsJob(); info["push" + c] = await pushJob().catch((e) => String(e.message || e)); }).catch((e) => { info["tips" + c] = String(e.message || e); });
+    for (const c of Object.keys(COMPS)) await ALS.run(c, async () => { info["tips" + c] = await syncTips(); CS().TIPSYNC = Date.now(); await reasonsJob(); await sbJob(); info["sb" + c] = await sbSettle().catch((e) => String(e.message || e)); info["push" + c] = await pushJob().catch((e) => String(e.message || e)); }).catch((e) => { info["tips" + c] = String(e.message || e); });
     for (const c of Object.keys(COMPS)) await ALS.run(c, async () => { if (analysisLog.filter((t) => Date.now() - t < HOUR).length < 14) await recapRoute(); }).catch(() => {});
     learnJob().catch(() => {});
     searchIndex();
@@ -1936,6 +2105,7 @@ async function route(p, qs = new URLSearchParams()) {
   if (p === "/api/learn" && qs.get("exp") === "1") return { status: 200, data: await learnExperiment() };
   if (p === "/api/learn") { await loadLearn(); if (qs.get("run") === "1") learnJob(true).catch(() => {}); return { status: 200, data: learnState() }; }
   if ((m = p.match(/^\/api\/markets\/tm-(\d+)$/))) return { status: 200, data: await marketsRoute(m[1]) };
+  if ((m = p.match(/^\/api\/sb\/tm-(\d+)$/))) return { status: 200, data: await sbRoute(m[1]) };
   if (p === "/api/tips") return { status: 200, data: await tipsRoute() };
   if (p === "/api/forecasts") return { status: 200, data: await forecastsRoute() };
   if ((m = p.match(/^\/api\/tip\/tm-(\d+)$/))) return { status: 200, data: await tipRoute(m[1]) };

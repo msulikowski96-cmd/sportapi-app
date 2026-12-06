@@ -1986,6 +1986,125 @@ async function sbRoute(id) {
   return { saved, savedAt: stored?.sb_at || null, won: stored?.sb_won ?? null, live: live && { ev: live.ev, exp: live.exp, all: live.all, top: live.top.map(sbShort) }, error: err };
 }
 
+// ---------- value betting 1X2 (Ekstraklasa): Poisson / Dixon-Coles na historii football-data.co.uk + test wsteczny na kursach zamknięcia ----------
+// Model uczony tylko na meczach sprzed danego dnia (walk-forward). Parametry (waga modelu względem rynku, próg EV) wybierane na sezonach 2014/15–2019/20,
+// a wynik raportowany osobno na sezonach 2020/21+ (dane, których wybór parametrów „nie widział”).
+const VB = { csv: null, at: 0, bt: null, btKey: "", running: null };
+const VB_XI = 0.0035, VB_R = 6, VB_RHO = -0.08, VB_WIN = 3 * 365 * 86400;
+async function vbData() {
+  if (VB.csv && Date.now() - VB.at < 12 * HOUR) return VB.csv;
+  const r = await fetch("https://football-data.co.uk/new/POL.csv", { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(40000) });
+  if (!r.ok) throw new HttpErr(502, "football-data.co.uk: " + r.status);
+  const lines = (await r.text()).replace(/^﻿/, "").split(/\r?\n/).filter(Boolean), head = lines.shift().split(",");
+  const ix = (k) => head.indexOf(k), n = (v) => (v === "" || v == null ? null : Number(v));
+  VB.csv = lines.map((l) => { const c = l.split(","), [d, mo, y] = c[ix("Date")].split("/"), tm = c[ix("Time")] || "18:00";
+    return { season: c[ix("Season")], t: Date.parse(`${y.length === 2 ? "20" + y : y}-${mo}-${d}T${tm}:00Z`) / 1000, h: c[ix("Home")], a: c[ix("Away")], hg: n(c[ix("HG")]), ag: n(c[ix("AG")]),
+      avg: [n(c[ix("AvgCH")]), n(c[ix("AvgCD")]), n(c[ix("AvgCA")])], max: [n(c[ix("MaxCH")]), n(c[ix("MaxCD")]), n(c[ix("MaxCA")])], pin: [n(c[ix("PSCH")]), n(c[ix("PSCD")]), n(c[ix("PSCA")])] }; })
+    .filter((m) => m.t && m.hg != null).sort((x, y) => x.t - y.t);
+  VB.at = Date.now();
+  return VB.csv;
+}
+function vbFit(all, asOf) { // siła ataku/obrony z wagą czasu, ściąganie ku średniej (beniaminki ku słabszej średniej)
+  const ms = all.filter((m) => m.t < asOf - 3600 && m.t > asOf - VB_WIN); if (ms.length < 80) return null;
+  const T = new Map(), first = new Map(); let k = 0;
+  for (const m of ms) for (const x of [m.h, m.a]) { if (!T.has(x)) T.set(x, k++); if (!first.has(x)) first.set(x, m.t); }
+  const N = k, att = new Float64Array(N), def = new Float64Array(N), p0 = new Float64Array(N);
+  for (const [x, i] of T) p0[i] = asOf - first.get(x) < 200 * 86400 ? -0.12 : 0; att.set(p0); def.set(p0);
+  const I = ms.map((m) => ({ i: T.get(m.h), j: T.get(m.a), hg: m.hg, ag: m.ag, w: Math.exp(-VB_XI * (asOf - m.t) / 86400) }));
+  let mu = Math.log(1.3), h = 0.25;
+  const step = (kind) => { // blokowy krok Newtona: najpierw ataki, potem obrony, potem stałe (bez oscylacji)
+    const g = new Float64Array(N), H = new Float64Array(N); let gh = 0, hh = 0, gm = 0, hm = 0;
+    for (const m of I) {
+      const lh = Math.exp(mu + h + att[m.i] - def[m.j]), la = Math.exp(mu + att[m.j] - def[m.i]);
+      if (kind === "a") { g[m.i] += m.w * (m.hg - lh); H[m.i] += m.w * lh; g[m.j] += m.w * (m.ag - la); H[m.j] += m.w * la; }
+      else if (kind === "d") { g[m.j] += m.w * (lh - m.hg); H[m.j] += m.w * lh; g[m.i] += m.w * (la - m.ag); H[m.i] += m.w * la; }
+      else { gh += m.w * (m.hg - lh); hh += m.w * lh; gm += m.w * (m.hg - lh + m.ag - la); hm += m.w * (lh + la); }
+    }
+    if (kind === "a") for (let i = 0; i < N; i++) att[i] += (g[i] - VB_R * (att[i] - p0[i])) / (H[i] + VB_R);
+    else if (kind === "d") for (let i = 0; i < N; i++) def[i] += (g[i] - VB_R * (def[i] - p0[i])) / (H[i] + VB_R);
+    else if (kind === "h") h += gh / hh; else mu += gm / hm;
+  };
+  for (let it = 0; it < 15; it++) { step("m"); step("h"); step("a"); step("d"); }
+  const team = (x) => (T.has(x) ? T.get(x) : -1);
+  return { T, P(hn, an) {
+    const i = team(hn), j = team(an), ai = i < 0 ? -0.12 : att[i], di = i < 0 ? -0.12 : def[i], aj = j < 0 ? -0.12 : att[j], dj = j < 0 ? -0.12 : def[j];
+    const lh = Math.exp(mu + h + ai - dj), la = Math.exp(mu + aj - di), A = poisPmf(lh, 10), B = poisPmf(la, 10); let p1 = 0, px = 0, p2 = 0, s = 0;
+    for (let x = 0; x <= 10; x++) for (let y = 0; y <= 10; y++) {
+      let p = A[x] * B[y];
+      if (x === 0 && y === 0) p *= 1 - lh * la * VB_RHO; else if (x === 0 && y === 1) p *= 1 + lh * VB_RHO; else if (x === 1 && y === 0) p *= 1 + la * VB_RHO; else if (x === 1 && y === 1) p *= 1 - VB_RHO;
+      s += p; if (x > y) p1 += p; else if (x === y) px += p; else p2 += p;
+    }
+    return [p1 / s, px / s, p2 / s, lh, la];
+  } };
+}
+const vbFair = (o) => { if (!o || o.some((x) => !(x > 1))) return null; const s = o.reduce((a, x) => a + 1 / x, 0); return o.map((x) => 1 / x / s); };
+function vbPreds(all) { // prognozy walk-forward (model odświeżany co 7 dni)
+  const out = []; let fit = null, fitAt = 0;
+  for (const m of all) {
+    if (!fit || m.t - fitAt > 7 * 86400) { fit = vbFit(all, m.t); fitAt = m.t; }
+    if (!fit) continue;
+    const p = fit.P(m.h, m.a), o = m.hg > m.ag ? 0 : m.hg === m.ag ? 1 : 2;
+    out.push({ season: m.season, t: m.t, h: m.h, a: m.a, res: o, pm: p.slice(0, 3), mk: vbFair(m.avg), avg: m.avg, max: m.max });
+  }
+  return out;
+}
+function vbSim(preds, w, th, oddsKey = "avg") { // płaska stawka 1 j. na każde zdarzenie z EV > th
+  let n = 0, won = 0, profit = 0, sq = 0, sumOdds = 0; const bySeason = {};
+  for (const r of preds) {
+    if (!r.mk || !r[oddsKey].every((x) => x > 1)) continue;
+    for (let k = 0; k < 3; k++) {
+      const p = w * r.pm[k] + (1 - w) * r.mk[k], odds = r[oddsKey][k], ev = p * odds - 1; if (ev <= th) continue;
+      const g = r.res === k ? odds - 1 : -1; n++; won += r.res === k; profit += g; sq += g * g; sumOdds += odds;
+      const s = (bySeason[r.season] ||= { n: 0, won: 0, profit: 0 }); s.n++; s.won += r.res === k; s.profit += g;
+    }
+  }
+  const roi = n ? profit / n : null, sd = n > 1 ? Math.sqrt((sq - n * roi * roi) / (n - 1)) : null, se = sd && n ? sd / Math.sqrt(n) : null;
+  return { n, won, acc: n ? won / n : null, avgOdds: n ? sumOdds / n : null, profit, roi, lo: se != null ? roi - 1.96 * se : null, hi: se != null ? roi + 1.96 * se : null, bySeason };
+}
+function vbScore(preds, w) { let ll = 0, br = 0, n = 0;
+  for (const r of preds) { if (!r.mk) continue; const p = [0, 1, 2].map((k) => w * r.pm[k] + (1 - w) * r.mk[k]); ll -= Math.log(Math.max(1e-9, p[r.res])); br += p.reduce((a, x, k) => a + (x - (k === r.res)) ** 2, 0); n++; }
+  return { n, logloss: n ? ll / n : null, brier: n ? br / n : null }; }
+const VB_TRAIN = (s) => s >= "2014/2015" && s <= "2019/2020", VB_TEST = (s) => s >= "2020/2021";
+async function vbBacktest() {
+  const all = await vbData(), key = String(all.length) + ":" + (all.at(-1)?.t || 0);
+  if (VB.bt && VB.btKey === key) return VB.bt;
+  VB.running ||= (async () => {
+    await sleepMs(10);
+    const preds = vbPreds(all), train = preds.filter((r) => VB_TRAIN(r.season)), test = preds.filter((r) => VB_TEST(r.season));
+    const W = [0, 0.2, 0.35, 0.5, 0.65, 0.8, 1], TH = [0.02, 0.05, 0.08, 0.12, 0.2];
+    const wScores = W.map((w) => ({ w, ...vbScore(train, w) })), wBest = wScores.reduce((a, b) => (b.logloss < a.logloss ? b : a));
+    const grid = []; for (const w of W.filter((x) => x > 0)) for (const th of TH) { const s = vbSim(train, w, th); grid.push({ w, th, n: s.n, roi: s.roi }); }
+    const ok = grid.filter((g) => g.n >= 150), pick = ok.length ? ok.reduce((a, b) => (b.roi > a.roi ? b : a)) : { w: wBest.w, th: 0.05 };
+    const testSim = vbSim(test, pick.w, pick.th), testMax = vbSim(test, pick.w, pick.th, "max");
+    const v = { built: new Date().toISOString(), matches: all.length, seasons: [...new Set(all.map((m) => m.season))].length, from: all[0]?.season, to: all.at(-1)?.season,
+      trainSeasons: "2014/15–2019/20", testSeasons: "2020/21–" + (all.at(-1)?.season || "").replace(/^(\d{4})\/\d\d(\d\d)$/, "$1/$2"),
+      quality: { market: vbScore(test, 0), model: vbScore(test, 1), blendTrainBest: { w: wBest.w } },
+      chosen: { w: pick.w, th: pick.th, trainRoi: pick.roi ?? null, trainN: pick.n ?? null },
+      test: { ...testSim, bySeason: Object.entries(testSim.bySeason).map(([s, x]) => ({ season: s, ...x, roi: x.n ? x.profit / x.n : null })) }, testMax: { n: testMax.n, roi: testMax.roi, lo: testMax.lo, hi: testMax.hi, profit: testMax.profit },
+      thresholds: TH.map((th) => { const s = vbSim(test, pick.w, th); return { th, n: s.n, acc: s.acc, avgOdds: s.avgOdds, roi: s.roi, lo: s.lo, hi: s.hi }; }),
+      pureModel: (() => { const s = vbSim(test, 1, pick.th); return { n: s.n, roi: s.roi, lo: s.lo, hi: s.hi }; })() };
+    VB.bt = v; VB.btKey = key; return v;
+  })().finally(() => { VB.running = null; });
+  return VB.running;
+}
+async function valueRoute() { // nadchodzące mecze Ekstraklasy: model vs kursy Superbet (1X2)
+  const bt = await vbBacktest(), all = await vbData(), fit = vbFit(all, Date.now() / 1000 + 3600);
+  const cur = [...new Set(all.filter((m) => m.season === all.at(-1).season).flatMap((m) => [m.h, m.a]))];
+  const csvName = (n) => cur.map((c) => [c, sbSim(n, c)]).sort((a, b) => b[1] - a[1])[0];
+  const season = await ALS.run("PL1", () => tmSeason()), now = Date.now() / 1000;
+  const up = season.matches.filter((m) => m.status === "notstarted" && m.timestamp > now && m.timestamp < now + 8 * 86400).sort((a, b) => a.timestamp - b.timestamp);
+  const rows = [];
+  for (const m of up) {
+    const ch = csvName(m.home_team.name), ca = csvName(m.away_team.name); if (!ch || !ca || ch[1] < 0.5 || ca[1] < 0.5) continue;
+    let ev = null, odds = null;
+    try { ev = await sbFind(m.home_team.name, m.away_team.name, m.timestamp); if (ev) { const o = await sbOdds(ev.id), g = (n) => o.find((x) => x.marketId === 547 && x.name === n)?.price; odds = [g("1"), g("X"), g("2")]; } } catch {}
+    const pm = fit.P(ch[0], ca[0]), mk = vbFair(odds), names = [m.home_team.name, "remis", m.away_team.name];
+    const out = [0, 1, 2].map((k) => { const p = mk ? bt.chosen.w * pm[k] + (1 - bt.chosen.w) * mk[k] : pm[k]; return { k: ["1", "X", "2"][k], label: k === 1 ? "Remis" : `Wygra ${names[k]}`, odds: odds?.[k] ?? null, pm: pm[k], pmk: mk?.[k] ?? null, p, ev: odds?.[k] ? p * odds[k] - 1 : null }; });
+    rows.push({ id: "tm-" + m.match_id, kickoff: m.timestamp, home: m.home_team.name, away: m.away_team.name, xg: [pm[3], pm[4]], sb: !!odds, out, value: out.filter((x) => x.ev != null && x.ev > bt.chosen.th) });
+  }
+  return { backtest: bt, matches: rows };
+}
+
 let lastTick = 0, tickRunning = false, lastTickInfo = null;
 async function tick(force = false) { // budzi serwis, odświeża dane meczowe i pilnuje powiadomień o meczach
   if (tickRunning) return { skipped: "trwa", last: lastTickInfo };
@@ -2002,6 +2121,7 @@ async function tick(force = false) { // budzi serwis, odświeża dane meczowe i 
     for (const c of Object.keys(COMPS)) await ALS.run(c, async () => { info["tips" + c] = await syncTips(); CS().TIPSYNC = Date.now(); await reasonsJob(); await sbJob(); info["sb" + c] = await sbSettle().catch((e) => String(e.message || e)); info["push" + c] = await pushJob().catch((e) => String(e.message || e)); }).catch((e) => { info["tips" + c] = String(e.message || e); });
     for (const c of Object.keys(COMPS)) await ALS.run(c, async () => { if (analysisLog.filter((t) => Date.now() - t < HOUR).length < 14) await recapRoute(); }).catch(() => {});
     learnJob().catch(() => {});
+    vbBacktest().catch(() => {});
     searchIndex();
   } catch (e) { info.error = String(e.message || e); } finally { tickRunning = false; lastTickInfo = info; }
   return info;
@@ -2106,6 +2226,7 @@ async function route(p, qs = new URLSearchParams()) {
   if (p === "/api/learn") { await loadLearn(); if (qs.get("run") === "1") learnJob(true).catch(() => {}); return { status: 200, data: learnState() }; }
   if ((m = p.match(/^\/api\/markets\/tm-(\d+)$/))) return { status: 200, data: await marketsRoute(m[1]) };
   if ((m = p.match(/^\/api\/sb\/tm-(\d+)$/))) return { status: 200, data: await sbRoute(m[1]) };
+  if (p === "/api/value") return { status: 200, data: await valueRoute() };
   if (p === "/api/tips") return { status: 200, data: await tipsRoute() };
   if (p === "/api/forecasts") return { status: 200, data: await forecastsRoute() };
   if ((m = p.match(/^\/api\/tip\/tm-(\d+)$/))) return { status: 200, data: await tipRoute(m[1]) };

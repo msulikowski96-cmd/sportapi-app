@@ -524,6 +524,39 @@ function sbCard(S) {
     ${top.length ? `<h3>Inne mocne zdarzenia (kursy na teraz)</h3>${top.slice(0, 6).map(tr).join("")}` : ""}
     <p class="mini" style="margin:10px 0 0">„Buk.” to szansa wynikająca z kursu po odjęciu marży, „model” to ocena aplikacji. Bukmacher zwykle ocenia trafniej niż model, więc to analiza, a nie pewniak ani porada do gry. 18+. Hazard może uzależniać.</p></div>`;
 }
+function vbCard(V) {
+  const B = V.backtest, T = B.test, pcs = (x) => (x == null ? "–" : (x >= 0 ? "+" : "") + (x * 100).toFixed(1).replace(".", ",") + "%");
+  const ci = (x) => (x.lo == null ? "" : ` <span class="mini">(95%: ${pcs(x.lo)} do ${pcs(x.hi)})</span>`);
+  const sig = T.lo != null && T.lo > 0, neg = T.hi != null && T.hi < 0;
+  const verdict = sig ? "W latach testowych reguła dawała zysk, a przedział ufności jest powyżej zera. To mocny sygnał, ale przeszłość niczego nie gwarantuje."
+    : neg ? "W latach testowych reguła wyraźnie traciła: model nie znajduje realnej przewagi nad kursami."
+    : T.roi < 0 ? `W latach testowych reguła traciła średnio ${pcs(-T.roi).replace("+", "")} na zakładzie. Przy tej liczbie zakładów nie da się wykluczyć przypadku, ale nie ma żadnego dowodu przewagi nad bukmacherem.`
+    : "Wynik w latach testowych mieści się w granicach przypadku: nie da się powiedzieć, że model ma przewagę nad bukmacherem.";
+  const vb = V.matches.flatMap((m) => m.value.map((x) => ({ ...x, m })));
+  const up = vb.length ? vb.map((x) => `<div class="tr" data-id="${x.m.id}" style="grid-template-columns:1fr auto auto"><span>${esc(x.m.home)} – ${esc(x.m.away)}<br><b>${esc(x.label)}</b> <span class="mini">${fmtDay(x.m.kickoff)}</span></span><span><b>${odd(x.odds)}</b></span><span class="mini">EV ${pcs(x.ev)}<br>model ${pcx(x.pm)} · rynek ${pcx(x.pmk)}</span></div>`).join("")
+    : `<p class="mini" style="margin:0">Na najbliższe mecze żadne zdarzenie 1X2 nie przekracza progu EV ${pcs(B.chosen.th)}.</p>`;
+  const seasons = T.bySeason.map((s) => `<div class="tr" style="grid-template-columns:1fr auto auto"><span>${s.season}</span><span class="mini">${s.n} zakładów, trafione ${s.won}</span><b>${pcs(s.roi)}</b></div>`).join("");
+  const ths = B.thresholds.map((t) => `<div class="tr" style="grid-template-columns:1fr auto auto"><span>EV powyżej ${pcs(t.th)}</span><span class="mini">${t.n} zakł., śr. kurs ${t.avgOdds ? odd(t.avgOdds) : "–"}</span><b>${pcs(t.roi)}</b></div>`).join("");
+  return `<div class="card"><h3 style="margin-top:0">Value betting 1X2</h3>
+    <p class="mini" style="margin:0">Model Poissona (Dixon-Coles, siła ataku i obrony z wagą świeżości) liczy szanse 1X2 i porównuje je z kursami. Zakład ma dodatnią wartość oczekiwaną (EV), gdy szansa × kurs &gt; 1. Szansa to mieszanka: ${Math.round(B.chosen.w * 100)}% model, ${100 - Math.round(B.chosen.w * 100)}% rynek, próg EV ${pcs(B.chosen.th)} (oba wybrane na sezonach ${B.trainSeasons}).</p>
+    <h3>Na najbliższe mecze (kursy Superbet)</h3>${vb.length ? `<p class="mini" style="margin:0 0 6px">Zdarzenia, które reguła by dziś wskazała. Przeczytaj test wsteczny poniżej, zanim potraktujesz je poważnie.</p>` : ""}${up}
+    <h3>Test wsteczny ${B.testSeasons}</h3>
+    <div class="tr" style="grid-template-columns:1fr auto"><span>Zakłady (płaska stawka 1 zł, średnie kursy zamknięcia)</span><b>${T.n}</b></div>
+    <div class="tr" style="grid-template-columns:1fr auto"><span>Trafione</span><b>${T.won} (${pcx(T.acc)}) przy śr. kursie ${T.avgOdds ? odd(T.avgOdds) : "–"}</b></div>
+    <div class="tr" style="grid-template-columns:1fr auto"><span>ROI${ci(T)}</span><b>${pcs(T.roi)}</b></div>
+    <div class="tr" style="grid-template-columns:1fr auto"><span>Bilans</span><b>${T.profit >= 0 ? "+" : ""}${T.profit.toFixed(1).replace(".", ",")} zł</b></div>
+    <div class="tr" style="grid-template-columns:1fr auto"><span>To samo przy najwyższym kursie na rynku${ci(B.testMax)}</span><b>${pcs(B.testMax.roi)}</b></div>
+    <div class="tr" style="grid-template-columns:1fr auto"><span>Sam model, bez mieszania z rynkiem${ci(B.pureModel)}</span><b>${pcs(B.pureModel.roi)}</b></div>
+    <p style="margin:10px 0 0;font-size:13.5px"><b>${verdict}</b></p>
+    <h3>Sezon po sezonie</h3>${seasons}
+    <h3>Inne progi EV (te same lata)</h3>${ths}
+    <p class="mini" style="margin:10px 0 0">Trafność prognoz w latach testowych (log loss, niżej = lepiej): rynek ${B.quality.market.logloss.toFixed(3)}, model ${B.quality.model.logloss.toFixed(3)}. Dane: ${B.matches} meczów z ${B.seasons} sezonów (football-data.co.uk). Tylko 1X2, bo dla innych rynków nie ma historycznych kursów. 18+. Hazard może uzależniać.</p></div>`;
+}
+async function vbLoad() {
+  const box = document.getElementById("vbbox"); if (!box) return;
+  try { const V = await api("/api/value"); if (!document.getElementById("vbbox")) return; box.innerHTML = vbCard(V); box.querySelectorAll(".tr[data-id]").forEach((el) => el.onclick = () => openMatch(el.dataset.id)); }
+  catch (e) { box.innerHTML = `<div class="card"><h3 style="margin-top:0">Value betting 1X2</h3><p class="err">${esc(e.message)}</p></div>`; }
+}
 function sbStatsCard(x) {
   if (!x || !x.n) return `<div class="card"><h3 style="margin-top:0">Wybory z oferty Superbet</h3><p class="mini" style="margin:0">Jeszcze żaden wybór nie został rozliczony. Wynik pojawi się tu po pierwszych meczach.</p></div>`;
   return `<div class="card"><h3 style="margin-top:0">Wybory z oferty Superbet: wyniki</h3>
@@ -576,6 +609,7 @@ async function showTips() {
         <div class="kpis"><div class="kpi"><b>${pct(B.acc)}</b><span>trafionych (${B.hit} z ${B.n})</span></div><div class="kpi"><b>${pct(B.exact)}</b><span>dokładny wynik</span></div><div class="kpi"><b>${pct(B.baseHome)}</b><span>„zawsze gospodarz”</span></div><div class="kpi"><b>${pct(B.baseValue)}</b><span>„wygra droższa kadra”</span></div></div>
         ${B.rounds.length ? `<div style="display:flex;gap:4px;align-items:flex-end;height:86px;margin-top:14px">${bars}</div><p class="mini" style="margin:4px 0 0">Trafność w kolejnych kolejkach (żółte: co najmniej połowa).</p>` : ""}
         <p class="mini" style="margin:8px 0 0">Model typuje każdą kolejkę, znając tylko mecze rozegrane wcześniej. Parametry modelu dobrano jednak na tych samych meczach, więc wynik na żywo może wyjść trochę słabiej.</p></div>
+      ${COMP === "PL1" ? `<div id="vbbox"><div class="card"><h3 style="margin-top:0">Value betting 1X2</h3><p class="mini" style="margin:0">Liczę test wsteczny na 14 sezonach Ekstraklasy…</p></div></div>` : ""}
       ${sbStatsCard(d.sb)}
       ${mkStatsCard(d.markets)}
       ${learnCard(d.learn)}
@@ -583,6 +617,7 @@ async function showTips() {
       ${d.recent.length ? `<div class="card"><h3 style="margin-top:0">Rozliczone typy</h3>${d.recent.map(row).join("")}</div>` : ""}
       <p class="mini">Typ AI to model statystyczny (rozkład Poissona z poprawką Dixona-Colesa): siła ataku i obrony drużyn z tego sezonu, przewaga własnego boiska i wartość kadr z Transfermarktu. Nie uwzględnia składów, kontuzji ani motywacji. To prognoza, nie porada do zakładów.</p>`;
     bindPills(); document.querySelectorAll(".tr[data-id]").forEach((el) => el.onclick = () => openMatch(el.dataset.id));
+    if (COMP === "PL1") vbLoad();
   } catch (e) { app.innerHTML = pills() + `<p class="err">${esc(e.message)}</p>`; bindPills(); }
 }
 

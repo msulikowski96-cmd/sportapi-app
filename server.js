@@ -2125,14 +2125,14 @@ async function nbaOddsOf(id) {
     total: p.overUnder ?? null, ov: amDec(p.overOdds), un: amDec(p.underOdds) };
 }
 async function pool(items, n, fn) { const out = []; let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const k = i++; try { out[k] = await fn(items[k]); } catch (e) { out[k] = { err: String(e.message || e) }; } } })); return out; }
-function nbaScanJob(budget = 700) { // przegląd kalendarza tydzień po tygodniu; zapisuje zakończone mecze (sezon zasadniczy i play-off) z kursami
+function nbaScanJob(budget = 700) { // przegląd kalendarza dzień po dniu (ESPN nie przyjmuje zakresu dat); zapisuje zakończone mecze (sezon zasadniczy i play-off) z kursami
   if (NBA.scan || !DB_URL) return NBA.scan;
   NBA.scan = (async () => {
     await ensureNba();
     const kv = await sql(`SELECT v FROM app_kv WHERE k = 'nba_scan'`), cur0 = kv[0] ? Number(kv[0].v) : NBA_FROM, known = new Set((await sql(`SELECT id FROM nba_games`)).map((r) => r.id));
     let cur = Math.min(cur0, Date.now() - 4 * 86400000), req = 0, added = 0; const end = Date.now() - 6 * HOUR;
     while (cur < end && req < budget) {
-      const to = Math.min(cur + 6 * 86400000, end), sb = await jget(`${ESPN_SITE}/scoreboard?dates=${ymd(cur)}-${ymd(to)}&limit=300`); req++;
+      const to = cur, sb = await jget(`${ESPN_SITE}/scoreboard?dates=${ymd(cur)}&limit=100`); req++;
       const done = (sb.events || []).filter((e) => e.status?.type?.completed && [2, 3].includes(e.season?.type) && !known.has(String(e.id)));
       const odds = await pool(done, 6, (e) => nbaOddsOf(e.id)); req += done.length;
       const rows = [];
@@ -2249,8 +2249,8 @@ async function nbaRoute() {
   const all = await nbaGames();
   if (all.length < 1500) { nbaScanJob(); return { loading: true, scan: NBA.scanInfo, games: all.length }; }
   const bt = await nbaBacktest(), fit = nbaFit(all, Date.now() / 1000 + 3600), now = Date.now();
-  const sb = await jget(`${ESPN_SITE}/scoreboard?dates=${ymd(now)}-${ymd(now + 3 * 86400000)}&limit=100`).catch(() => ({ events: [] }));
-  const up = (sb.events || []).filter((e) => e.status?.type?.state === "pre"), rows = [];
+  const days = await Promise.all([0, 1, 2, 3].map((k) => jget(`${ESPN_SITE}/scoreboard?dates=${ymd(now + k * 86400000)}&limit=100`).catch(() => ({ events: [] }))));
+  const seen = new Set(), up = days.flatMap((x) => x.events || []).filter((e) => !seen.has(e.id) && seen.add(e.id)).filter((e) => e.status?.type?.state === "pre"), rows = [];
   for (const e of up.slice(0, 30)) {
     const c = e.competitions?.[0], H = c?.competitors?.find((x) => x.homeAway === "home"), A = c?.competitors?.find((x) => x.homeAway === "away"); if (!H || !A) continue;
     const home = H.team.displayName, away = A.team.displayName, t = Date.parse(e.date) / 1000, P = fit.P(home, away), offers = []; let src = null;

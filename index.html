@@ -164,6 +164,7 @@
   <button data-v="fc"><svg viewBox="0 0 24 24"><circle cx="12" cy="10" r="6.5"/><path d="M9.5 8.2a3 3 0 0 1 2.5-1.4M7 20.5h10M9.2 16.2 8.5 20.5M14.8 16.2l.7 4.3"/></svg>Prognozy</button>
   <button data-v="table"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Tabela</button>
   <button data-v="teams"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.500-3 7.500-7 9-4-1.500-7-4.500-7-9V6z"/></svg>Drużyny</button>
+  <button data-v="nba"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5v17M6 6c2.5 2 2.5 10 0 12M18 6c-2.5 2-2.5 10 0 12"/></svg>NBA</button>
   <button data-v="cmp"><svg viewBox="0 0 24 24"><path d="M7 4v16M17 4v16M3 8l4-4 4 4M13 16l4 4 4-4"/></svg>Porównaj</button>
 </nav>
 <main id="app"></main>
@@ -523,6 +524,38 @@ function sbCard(S) {
     ${ex ? `<p class="mini" style="margin:10px 0 0">Model spodziewa się: ${ex.gole} goli${ex.rozne ? `, ${ex.rozne} rożnych` : ""}${ex.kartki ? `, ${ex.kartki} kartek` : ""}.</p>` : ""}
     ${top.length ? `<h3>Inne mocne zdarzenia (kursy na teraz)</h3>${top.slice(0, 6).map(tr).join("")}` : ""}
     <p class="mini" style="margin:10px 0 0">„Buk.” to szansa wynikająca z kursu po odjęciu marży, „model” to ocena aplikacji. Bukmacher zwykle ocenia trafniej niż model, więc to analiza, a nie pewniak ani porada do gry. 18+. Hazard może uzależniać.</p></div>`;
+}
+async function showNba() {
+  app.innerHTML = `<p class="mut">Ładuję NBA…</p>`;
+  let d; try { d = await api("/api/nba"); } catch (e) { app.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  if (view !== "nba") return;
+  if (d.loading) {
+    app.innerHTML = `<div class="card"><h3 style="margin-top:0">NBA: zbieram historię</h3><p class="mini" style="margin:0">Pobieram z ESPN wyniki i przedmeczowe kursy od sezonu 2018/19 (${d.games} meczów w bazie${d.scan?.upTo ? `, przejrzane do ${d.scan.upTo}` : ""}). Zajmie to kilka minut, strona odświeży się sama.</p></div>`;
+    timer = setTimeout(() => view === "nba" && showNba(), 20000); return;
+  }
+  const B = d.backtest, pcs = (x) => (x == null ? "–" : (x >= 0 ? "+" : "") + (x * 100).toFixed(1).replace(".", ",") + "%");
+  const ci = (x) => (x.lo == null ? "" : ` <span class="mini">(95%: ${pcs(x.lo)} do ${pcs(x.hi)})</span>`), tm = (t) => new Date(t * 1000).toLocaleString("pl-PL", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+  const verdict = (T) => T.n < 30 ? "Za mało zakładów, żeby cokolwiek ocenić." : T.lo > 0 ? "Zysk z przedziałem ufności powyżej zera: sygnał przewagi (przeszłość niczego nie gwarantuje)." : T.hi < 0 ? "Wyraźna strata: brak przewagi nad bukmacherem." : T.roi < 0 ? `Strata średnio ${pcs(-T.roi).replace("+", "")} na zakładzie, w granicach przypadku: brak dowodu przewagi.` : "Lekki plus, ale w granicach przypadku: brak dowodu przewagi.";
+  const games = d.matches.map((m) => {
+    const vb = m.value.length ? m.value.map((x) => `<span>${esc(x.label)}<b>${odd(x.odds)}</b><i>EV ${pcs(x.ev)}</i></span>`).join("") : "";
+    return `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px"><b>${esc(m.away)} @ ${esc(m.home)}</b><span class="mini">${tm(m.t)}</span></div>
+      <p class="mini" style="margin:6px 0 0">Model: ${esc(m.home)} ${Math.round(m.exp.home)} – ${Math.round(m.exp.away)} ${esc(m.away)}${m.src ? ` · kursy: ${esc(m.src)}` : " · brak kursów"}</p>
+      ${vb ? `<div class="mkc">${vb}</div>` : `<p class="mini" style="margin:8px 0 0">Żadne zdarzenie nie przekracza progów EV.</p>`}</div>`;
+  }).join("");
+  const mk = Object.entries(B.markets).map(([k, M]) => { const T = M.test;
+    return `<div class="card"><h3 style="margin-top:0">${esc(M.name)}</h3>
+      <p class="mini" style="margin:0">Reguła: szansa = ${Math.round(M.chosen.w * 100)}% model + ${100 - Math.round(M.chosen.w * 100)}% rynek, zakład gdy EV &gt; ${pcs(M.chosen.th)} (wybrane na ${B.trainSeasons}).</p>
+      <div class="tr" style="grid-template-columns:1fr auto"><span>Zakłady w ${B.testSeasons}</span><b>${T.n}</b></div>
+      <div class="tr" style="grid-template-columns:1fr auto"><span>Trafione</span><b>${T.won} (${pcx(T.acc)}), śr. kurs ${T.avgOdds ? odd(T.avgOdds) : "–"}</b></div>
+      <div class="tr" style="grid-template-columns:1fr auto"><span>ROI${ci(T)}</span><b>${pcs(T.roi)}</b></div>
+      <div class="tr" style="grid-template-columns:1fr auto"><span>Sam model${ci(M.pureModel)}</span><b>${pcs(M.pureModel.roi)}</b></div>
+      <p style="margin:8px 0 0;font-size:13.5px"><b>${verdict(T)}</b></p>
+      <p class="mini" style="margin:6px 0 0">Log loss (niżej = trafniej): rynek ${M.quality.market.logloss?.toFixed(3)}, model ${M.quality.model.logloss?.toFixed(3)}. Sezony: ${T.bySeason.map((x) => `${x.season} ${pcs(x.roi)}`).join(", ")}.</p></div>`; }).join("");
+  app.innerHTML = `<div class="card"><h3 style="margin-top:0">NBA: value betting</h3><p class="mini" style="margin:0">Model ratingów ataku i obrony (punkty z rozkładu normalnego, waga świeżości) liczy szanse na zwycięzcę, handicap i sumę punktów, a potem porównuje je z kursami Superbet (gdy ich brak: z kursami z ESPN). Pokazuję zdarzenia z dodatnią wartością oczekiwaną według reguł sprawdzonych w teście wstecznym poniżej.</p></div>
+    <h2 style="margin:18px 0 8px">Najbliższe mecze</h2>${games || `<p class="mini">Brak meczów w najbliższych 3 dniach.</p>`}
+    <h2 style="margin:18px 0 8px">Test wsteczny</h2>
+    <p class="mini" style="margin:0 0 8px">${B.games} meczów (${B.withOdds} z kursami) z sezonów ${B.seasons[0]}–${B.seasons.at(-1)}. Każdy mecz typowany wyłącznie na podstawie wcześniejszych. Stawka 1 j. na zakład, kursy przedmeczowe z ESPN.</p>
+    ${mk}<p class="mini">18+. Hazard może uzależniać. To analiza statystyczna, nie porada do gry.</p>`;
 }
 function vbCard(V) {
   const B = V.backtest, T = B.test, pcs = (x) => (x == null ? "–" : (x >= 0 ? "+" : "") + (x * 100).toFixed(1).replace(".", ",") + "%");
@@ -938,7 +971,7 @@ function go(v) {
   view = v; clearInterval(timer); clearTimeout(timer); timer = null;
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
   window.scrollTo({ top: 0 });
-  ({ live: showLive, round: showRound, fc: showForecasts, table: showTable, teams: showTeams, cmp: showCompare }[v] || showTable)();
+  ({ live: showLive, round: showRound, fc: showForecasts, table: showTable, teams: showTeams, cmp: showCompare, nba: showNba }[v] || showTable)();
 }
 document.querySelectorAll("nav button").forEach((b) => b.onclick = () => go(b.dataset.v));
 document.querySelectorAll("#cs button").forEach((b) => b.onclick = () => { if (b.dataset.c !== COMP) setComp(b.dataset.c); });

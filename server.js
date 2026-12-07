@@ -2105,6 +2105,189 @@ async function valueRoute() { // nadchodzące mecze Ekstraklasy: model vs kursy 
   return { backtest: bt, matches: rows };
 }
 
+// ---------- NBA: value betting (zwycięzca, handicap, suma punktów) ----------
+// Historia: wyniki i przedmeczowe kursy z API ESPN (od 2018/19), trzymane w Neon (nba_games), uzupełniane w tle.
+// Model: ratingi ataku i obrony (punkty ~ rozkład normalny), waga świeżości; test wsteczny walk-forward jak dla Ekstraklasy.
+const NBA = { games: null, at: 0, bt: null, btKey: "", running: null, scan: null, scanInfo: null };
+const ESPN_SITE = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba", ESPN_CORE = "https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba";
+const amDec = (a) => { a = Number(a); return a == null || !Number.isFinite(a) || a === 0 ? null : a > 0 ? 1 + a / 100 : 1 + 100 / -a; };
+const ymd = (ms) => new Date(ms).toISOString().slice(0, 10).replace(/-/g, "");
+const NBA_FROM = Date.parse("2018-10-01T00:00:00Z");
+let nbaTbl = null;
+const ensureNba = () => (nbaTbl ||= sql(`CREATE TABLE IF NOT EXISTS nba_games (id text PRIMARY KEY, season int, t bigint, home text, away text, hs int, aws int, ml_h real, ml_a real, spread real, sp_h real, sp_a real, total real, ov real, un real, prov text)`)
+  .then(() => sql(`CREATE TABLE IF NOT EXISTS app_kv (k text PRIMARY KEY, v text NOT NULL)`)).catch((e) => { nbaTbl = null; throw e; }));
+async function jget(u) { const r = await fetch(u, { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(25000) }); if (!r.ok) throw new Error("ESPN " + r.status); return r.json(); }
+async function nbaOddsOf(id) {
+  const o = await jget(`${ESPN_CORE}/events/${id}/competitions/${id}/odds?limit=50`), items = (o.items || []).filter((i) => !/live/i.test(i.provider?.name || ""));
+  const p = items.find((i) => /consensus/i.test(i.provider?.name || "") && i.homeTeamOdds?.moneyLine != null) || items.find((i) => i.homeTeamOdds?.moneyLine != null && i.awayTeamOdds?.moneyLine != null) || items[0];
+  if (!p) return null;
+  return { prov: p.provider?.name || null, ml_h: amDec(p.homeTeamOdds?.moneyLine), ml_a: amDec(p.awayTeamOdds?.moneyLine), spread: p.spread ?? null, sp_h: amDec(p.homeTeamOdds?.spreadOdds), sp_a: amDec(p.awayTeamOdds?.spreadOdds),
+    total: p.overUnder ?? null, ov: amDec(p.overOdds), un: amDec(p.underOdds) };
+}
+async function pool(items, n, fn) { const out = []; let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const k = i++; try { out[k] = await fn(items[k]); } catch (e) { out[k] = { err: String(e.message || e) }; } } })); return out; }
+function nbaScanJob(budget = 700) { // przegląd kalendarza tydzień po tygodniu; zapisuje zakończone mecze (sezon zasadniczy i play-off) z kursami
+  if (NBA.scan || !DB_URL) return NBA.scan;
+  NBA.scan = (async () => {
+    await ensureNba();
+    const kv = await sql(`SELECT v FROM app_kv WHERE k = 'nba_scan'`), cur0 = kv[0] ? Number(kv[0].v) : NBA_FROM, known = new Set((await sql(`SELECT id FROM nba_games`)).map((r) => r.id));
+    let cur = Math.min(cur0, Date.now() - 4 * 86400000), req = 0, added = 0; const end = Date.now() - 6 * HOUR;
+    while (cur < end && req < budget) {
+      const to = Math.min(cur + 6 * 86400000, end), sb = await jget(`${ESPN_SITE}/scoreboard?dates=${ymd(cur)}-${ymd(to)}&limit=300`); req++;
+      const done = (sb.events || []).filter((e) => e.status?.type?.completed && [2, 3].includes(e.season?.type) && !known.has(String(e.id)));
+      const odds = await pool(done, 6, (e) => nbaOddsOf(e.id)); req += done.length;
+      const rows = [];
+      done.forEach((e, k) => {
+        const c = e.competitions?.[0], H = c?.competitors?.find((x) => x.homeAway === "home"), A = c?.competitors?.find((x) => x.homeAway === "away"), o = odds[k];
+        if (!H || !A || o?.err) return;
+        rows.push([String(e.id), e.season?.year, Math.round(Date.parse(e.date) / 1000), H.team.displayName, A.team.displayName, Number(H.score), Number(A.score),
+          o?.ml_h ?? null, o?.ml_a ?? null, o?.spread ?? null, o?.sp_h ?? null, o?.sp_a ?? null, o?.total ?? null, o?.ov ?? null, o?.un ?? null, o?.prov ?? null]);
+      });
+      for (let i = 0; i < rows.length; i += 40) {
+        const part = rows.slice(i, i + 40), vals = part.map((_, r) => `(${Array.from({ length: 16 }, (_, c) => "$" + (r * 16 + c + 1)).join(",")})`).join(",");
+        await sql(`INSERT INTO nba_games (id, season, t, home, away, hs, aws, ml_h, ml_a, spread, sp_h, sp_a, total, ov, un, prov) VALUES ${vals} ON CONFLICT (id) DO NOTHING`, part.flat());
+        part.forEach((r) => known.add(r[0])); added += part.length;
+      }
+      if (odds.some((o) => o?.err)) break; // błąd sieci: ten tydzień jeszcze raz przy następnym przebiegu
+      cur = to + 86400000;
+      await sql(`INSERT INTO app_kv (k, v) VALUES ('nba_scan', $1) ON CONFLICT (k) DO UPDATE SET v = $1`, [String(cur)]);
+    }
+    NBA.scanInfo = { at: new Date().toISOString(), upTo: new Date(Math.min(cur, end)).toISOString().slice(0, 10), added, req, total: known.size };
+    if (added) { NBA.games = null; }
+  })().catch((e) => { NBA.scanInfo = { ...(NBA.scanInfo || {}), err: String(e.message || e) }; }).finally(() => { NBA.scan = null; });
+  return NBA.scan;
+}
+async function nbaGames() {
+  if (NBA.games && Date.now() - NBA.at < 30 * 60000) return NBA.games;
+  await ensureNba();
+  NBA.games = (await sql(`SELECT * FROM nba_games ORDER BY t`)).map((r) => ({ id: r.id, season: Number(r.season), t: Number(r.t), h: r.home, a: r.away, hs: Number(r.hs), as: Number(r.aws),
+    ml: [r.ml_h, r.ml_a].map((x) => (x == null ? null : Number(x))), spread: r.spread == null ? null : Number(r.spread), sp: [r.sp_h, r.sp_a].map((x) => (x == null ? null : Number(x))),
+    total: r.total == null ? null : Number(r.total), ou: [r.ov, r.un].map((x) => (x == null ? null : Number(x))) }));
+  NBA.at = Date.now();
+  return NBA.games;
+}
+const nbaPhi = (x) => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = 0.3989423 * Math.exp(-x * x / 2), p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; };
+function nbaFit(all, asOf, xi = 0.004, R = 12) {
+  const ms = all.filter((g) => g.t < asOf - 3600 && g.t > asOf - 500 * 86400); if (ms.length < 300) return null;
+  const T = new Map(); for (const g of ms) for (const x of [g.h, g.a]) if (!T.has(x)) T.set(x, T.size);
+  const N = T.size, off = new Float64Array(N), def = new Float64Array(N);
+  const I = ms.map((g) => ({ i: T.get(g.h), j: T.get(g.a), yh: g.hs, ya: g.as, w: Math.exp(-xi * (asOf - g.t) / 86400) }));
+  const W = I.reduce((s, m) => s + m.w, 0); let mu = I.reduce((s, m) => s + m.w * (m.yh + m.ya), 0) / (2 * W), H = 2.5;
+  for (let it = 0; it < 20; it++) {
+    let sH = 0; for (const m of I) sH += m.w * ((m.yh - mu - off[m.i] + def[m.j]) - (m.ya - mu - off[m.j] + def[m.i])); H = sH / W;
+    const so = new Float64Array(N), sw = new Float64Array(N);
+    for (const m of I) { so[m.i] += m.w * (m.yh - mu - H / 2 + def[m.j]); sw[m.i] += m.w; so[m.j] += m.w * (m.ya - mu + H / 2 + def[m.i]); sw[m.j] += m.w; }
+    for (let i = 0; i < N; i++) off[i] = so[i] / (sw[i] + R);
+    const sd = new Float64Array(N); sw.fill(0);
+    for (const m of I) { sd[m.j] += m.w * (mu + H / 2 + off[m.i] - m.yh); sw[m.j] += m.w; sd[m.i] += m.w * (mu - H / 2 + off[m.j] - m.ya); sw[m.i] += m.w; }
+    for (let i = 0; i < N; i++) def[i] = sd[i] / (sw[i] + R);
+    let sm = 0; for (const m of I) sm += m.w * (m.yh - H / 2 - off[m.i] + def[m.j] + m.ya + H / 2 - off[m.j] + def[m.i]); mu = sm / (2 * W);
+  }
+  let vm = 0, vt = 0; for (const m of I) { const ph = mu + H / 2 + off[m.i] - def[m.j], pa = mu - H / 2 + off[m.j] - def[m.i]; vm += m.w * (m.yh - m.ya - ph + pa) ** 2; vt += m.w * (m.yh + m.ya - ph - pa) ** 2; }
+  const sM = Math.sqrt(vm / W) * 1.04, sT = Math.sqrt(vt / W) * 1.04; // lekko szerzej niż na danych treningowych
+  return { H, mu, sM, sT, T, P(h, a) {
+    const i = T.get(h), j = T.get(a), oi = i == null ? 0 : off[i], di = i == null ? 0 : def[i], oj = j == null ? 0 : off[j], dj = j == null ? 0 : def[j];
+    const ph = mu + H / 2 + oi - dj, pa = mu - H / 2 + oj - di; return { ph, pa, m: ph - pa, T: ph + pa, sM, sT };
+  } };
+}
+const nbaPm = (P, kind, line) => (kind === "ml" ? nbaPhi(P.m / P.sM) : kind === "sp" ? nbaPhi((P.m + line) / P.sM) : nbaPhi((P.T - line) / P.sT)); // szansa gospodarza / gospodarza z handicapem / over
+function nbaPreds(all) {
+  const out = []; let fit = null, at = 0;
+  for (const g of all) {
+    if (!fit || g.t - at > 3 * 86400) { fit = nbaFit(all, g.t); at = g.t; }
+    if (!fit) continue;
+    const P = fit.P(g.h, g.a), mg = g.hs - g.as, tot = g.hs + g.as;
+    out.push({ season: g.season, t: g.t, ml: g.ml, sp: g.sp, ou: g.ou, spread: g.spread, total: g.total,
+      pm: { ml: nbaPm(P, "ml"), sp: g.spread != null ? nbaPm(P, "sp", g.spread) : null, ou: g.total != null ? nbaPm(P, "ou", g.total) : null },
+      res: { ml: mg > 0 ? 0 : 1, sp: g.spread == null ? null : mg + g.spread > 0 ? 0 : mg + g.spread < 0 ? 1 : -1, ou: g.total == null ? null : tot > g.total ? 0 : tot < g.total ? 1 : -1 } });
+  }
+  return out;
+}
+const NBA_STD = 1.909; // standardowy kurs -110, gdy źródło nie podało kursu handicapu/sumy
+function nbaOddsPair(r, k) { const o = r[k]; if (k === "ml") return o[0] > 1 && o[1] > 1 ? o : null; if ((k === "sp" && r.spread == null) || (k === "ou" && r.total == null)) return null; return [o[0] > 1 ? o[0] : NBA_STD, o[1] > 1 ? o[1] : NBA_STD]; }
+function nbaSim(preds, k, w, th) { // płaska stawka 1; zwrot przy remisie z linią (push)
+  let n = 0, won = 0, profit = 0, sq = 0, so = 0; const by = {};
+  for (const r of preds) {
+    const o = nbaOddsPair(r, k), pm = r.pm[k]; if (!o || pm == null || r.res[k] == null) continue;
+    const mk = vbFair(o), ps = [pm, 1 - pm];
+    for (let s = 0; s < 2; s++) {
+      const p = w * ps[s] + (1 - w) * mk[s], ev = p * o[s] - 1; if (ev <= th) continue;
+      const g = r.res[k] === -1 ? 0 : r.res[k] === s ? o[s] - 1 : -1; n++; won += g > 0; profit += g; sq += g * g; so += o[s];
+      const b = (by[r.season] ||= { n: 0, won: 0, profit: 0 }); b.n++; b.won += g > 0; b.profit += g;
+    }
+  }
+  const roi = n ? profit / n : null, sd = n > 1 ? Math.sqrt(Math.max(0, sq - n * roi * roi) / (n - 1)) : null, se = sd && n ? sd / Math.sqrt(n) : null;
+  return { n, won, acc: n ? won / n : null, avgOdds: n ? so / n : null, profit, roi, lo: se != null ? roi - 1.96 * se : null, hi: se != null ? roi + 1.96 * se : null,
+    bySeason: Object.entries(by).map(([s, x]) => ({ season: `${s - 1}/${String(s).slice(2)}`, ...x, roi: x.n ? x.profit / x.n : null })) };
+}
+function nbaScore(preds, k, w) { let ll = 0, n = 0; for (const r of preds) { const o = nbaOddsPair(r, k), pm = r.pm[k]; if (!o || pm == null || r.res[k] == null || r.res[k] < 0) continue;
+  const mk = vbFair(o), p = [w * pm + (1 - w) * mk[0], w * (1 - pm) + (1 - w) * mk[1]]; ll -= Math.log(Math.max(1e-9, p[r.res[k]])); n++; } return { n, logloss: n ? ll / n : null }; }
+const NBA_TRAIN = (s) => s <= 2022, NBA_TEST = (s) => s >= 2023; // sezony ESPN: 2022 = 2021/22
+const NBA_MK = { ml: "Zwycięzca (moneyline)", sp: "Handicap (spread)", ou: "Suma punktów (over/under)" };
+async function nbaBacktest() {
+  const all = await nbaGames(), key = all.length + ":" + (all.at(-1)?.t || 0);
+  if (NBA.bt && NBA.btKey === key) return NBA.bt;
+  NBA.running ||= (async () => {
+    await sleepMs(10);
+    const preds = nbaPreds(all), train = preds.filter((r) => NBA_TRAIN(r.season)), test = preds.filter((r) => NBA_TEST(r.season));
+    const W = [0, 0.2, 0.35, 0.5, 0.65, 0.8, 1], TH = [0.02, 0.04, 0.06, 0.1, 0.15], markets = {};
+    for (const k of Object.keys(NBA_MK)) {
+      const grid = []; for (const w of W.filter((x) => x > 0)) for (const th of TH) { const s = nbaSim(train, k, w, th); grid.push({ w, th, n: s.n, roi: s.roi }); }
+      const ok = grid.filter((g) => g.n >= 150), pick = ok.length ? ok.reduce((a, b) => (b.roi > a.roi ? b : a)) : { w: 0.5, th: 0.04, n: 0, roi: null };
+      const wBest = W.map((w) => ({ w, ...nbaScore(train, k, w) })).reduce((a, b) => (b.logloss < a.logloss ? b : a));
+      markets[k] = { name: NBA_MK[k], chosen: { w: pick.w, th: pick.th, trainRoi: pick.roi, trainN: pick.n }, calibBestW: wBest.w,
+        quality: { market: nbaScore(test, k, 0), model: nbaScore(test, k, 1) }, test: nbaSim(test, k, pick.w, pick.th), pureModel: (() => { const s = nbaSim(test, k, 1, pick.th); return { n: s.n, roi: s.roi, lo: s.lo, hi: s.hi }; })(),
+        thresholds: TH.map((th) => { const s = nbaSim(test, k, pick.w, th); return { th, n: s.n, roi: s.roi, lo: s.lo, hi: s.hi }; }) };
+    }
+    const seasons = [...new Set(all.map((g) => g.season))].sort();
+    const v = { built: new Date().toISOString(), games: all.length, withOdds: all.filter((g) => g.ml[0]).length, seasons: seasons.map((s) => `${s - 1}/${String(s).slice(2)}`),
+      trainSeasons: "2018/19–2021/22", testSeasons: `2022/23–${seasons.length ? `${seasons.at(-1) - 1}/${String(seasons.at(-1)).slice(2)}` : ""}`, markets };
+    NBA.bt = v; NBA.btKey = key; return v;
+  })().finally(() => { NBA.running = null; });
+  return NBA.running;
+}
+async function nbaRoute() {
+  const all = await nbaGames();
+  if (all.length < 1500) { nbaScanJob(); return { loading: true, scan: NBA.scanInfo, games: all.length }; }
+  const bt = await nbaBacktest(), fit = nbaFit(all, Date.now() / 1000 + 3600), now = Date.now();
+  const sb = await jget(`${ESPN_SITE}/scoreboard?dates=${ymd(now)}-${ymd(now + 3 * 86400000)}&limit=100`).catch(() => ({ events: [] }));
+  const up = (sb.events || []).filter((e) => e.status?.type?.state === "pre"), rows = [];
+  for (const e of up.slice(0, 30)) {
+    const c = e.competitions?.[0], H = c?.competitors?.find((x) => x.homeAway === "home"), A = c?.competitors?.find((x) => x.homeAway === "away"); if (!H || !A) continue;
+    const home = H.team.displayName, away = A.team.displayName, t = Date.parse(e.date) / 1000, P = fit.P(home, away), offers = []; let src = null;
+    try { // Superbet: zwycięzca z dogrywką, handicap i suma punktów (różne linie)
+      const ev = (await sbList()).filter((x) => x.sport === 4 && Math.abs(x.t - t) < 4 * 3600).map((x) => { const [h, a] = x.name.split("·"); return { ...x, h, a, sc: sbSim(home, h) + sbSim(away, a) }; }).sort((x, y) => y.sc - x.sc)[0];
+      if (ev && ev.sc >= 1.6) {
+        const odds = await sbOdds(ev.id), grp = new Map();
+        for (const o of odds) {
+          const mn = sbClean(o.marketName); let k = null, line = null, side = null;
+          if (/^Zwycięzca \(z dogrywką\)$/.test(mn) && ["1", "2"].includes(o.name)) { k = "ml"; side = o.name === "1" ? 0 : 1; }
+          else if (/^Handicap \(z dogrywką\)$/.test(mn) && o.specialBetValue) { k = "sp"; line = Number(o.specialBetValue); side = sbSim(sbClean(o.name).replace(/\s*\([-+\d.]+\)\s*$/, ""), ev.h) >= sbSim(sbClean(o.name).replace(/\s*\([-+\d.]+\)\s*$/, ""), ev.a) ? 0 : 1; }
+          else if (/^Liczba punktów \(z dogrywką\)$/.test(mn) && o.specialBetValue) { k = "ou"; line = Number(o.specialBetValue); side = /powy/i.test(o.name) ? 0 : 1; }
+          if (!k) continue;
+          const g = k + ":" + (line ?? ""); const x = grp.get(g) || { k, line, o: [null, null] }; x.o[side] = o.price; grp.set(g, x);
+        }
+        for (const x of grp.values()) if (x.o[0] && x.o[1]) offers.push(x);
+        if (offers.length) src = "Superbet";
+      }
+    } catch {}
+    if (!offers.length) { try { const o = await nbaOddsOf(e.id); if (o) { src = o.prov || "ESPN";
+      if (o.ml_h && o.ml_a) offers.push({ k: "ml", line: null, o: [o.ml_h, o.ml_a] });
+      if (o.spread != null) offers.push({ k: "sp", line: o.spread, o: [o.sp_h || NBA_STD, o.sp_a || NBA_STD] });
+      if (o.total != null) offers.push({ k: "ou", line: o.total, o: [o.ov || NBA_STD, o.un || NBA_STD] }); } } catch {} }
+    const outs = [];
+    for (const x of offers) {
+      const pm = nbaPm(P, x.k, x.line), mk = vbFair(x.o), cfg = bt.markets[x.k].chosen;
+      [0, 1].forEach((s) => { const p = cfg.w * (s ? 1 - pm : pm) + (1 - cfg.w) * mk[s], ev = p * x.o[s] - 1;
+        const label = x.k === "ml" ? `Wygra ${s ? away : home}` : x.k === "sp" ? `${s ? away : home} ${fmtHcp(s ? -x.line : x.line)}` : `${s ? "Poniżej" : "Powyżej"} ${String(x.line).replace(".", ",")} pkt`;
+        outs.push({ k: x.k, label, line: x.line, odds: x.o[s], pm: s ? 1 - pm : pm, pmk: mk[s], p, ev, value: ev > cfg.th }); });
+    }
+    rows.push({ id: e.id, t, home, away, src, exp: { home: P.ph, away: P.pa }, value: outs.filter((x) => x.value).sort((a, b) => b.ev - a.ev),
+      main: outs.filter((x) => x.k === "ml" || Math.abs((x.line ?? 0) - (x.k === "sp" ? -P.m : P.T)) < 30).sort((a, b) => b.p - a.p).slice(0, 4) });
+  }
+  return { backtest: bt, scan: NBA.scanInfo, matches: rows };
+}
+const fmtHcp = (x) => (x > 0 ? "+" : "") + String(x).replace(".", ",");
+
 let lastTick = 0, tickRunning = false, lastTickInfo = null;
 async function tick(force = false) { // budzi serwis, odświeża dane meczowe i pilnuje powiadomień o meczach
   if (tickRunning) return { skipped: "trwa", last: lastTickInfo };
@@ -2122,6 +2305,7 @@ async function tick(force = false) { // budzi serwis, odświeża dane meczowe i 
     for (const c of Object.keys(COMPS)) await ALS.run(c, async () => { if (analysisLog.filter((t) => Date.now() - t < HOUR).length < 14) await recapRoute(); }).catch(() => {});
     learnJob().catch(() => {});
     vbBacktest().catch(() => {});
+    nbaScanJob();
     searchIndex();
   } catch (e) { info.error = String(e.message || e); } finally { tickRunning = false; lastTickInfo = info; }
   return info;
@@ -2226,6 +2410,8 @@ async function route(p, qs = new URLSearchParams()) {
   if (p === "/api/learn") { await loadLearn(); if (qs.get("run") === "1") learnJob(true).catch(() => {}); return { status: 200, data: learnState() }; }
   if ((m = p.match(/^\/api\/markets\/tm-(\d+)$/))) return { status: 200, data: await marketsRoute(m[1]) };
   if ((m = p.match(/^\/api\/sb\/tm-(\d+)$/))) return { status: 200, data: await sbRoute(m[1]) };
+  if (p === "/api/nba") return { status: 200, data: await nbaRoute() };
+  if (p === "/api/nba/scan") { nbaScanJob(Number(qs.get("n")) || 700); return { status: 200, data: { started: true, info: NBA.scanInfo } }; }
   if (p === "/api/value") return { status: 200, data: await valueRoute() };
   if (p === "/api/tips") return { status: 200, data: await tipsRoute() };
   if (p === "/api/forecasts") return { status: 200, data: await forecastsRoute() };

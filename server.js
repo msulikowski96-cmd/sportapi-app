@@ -2252,7 +2252,7 @@ async function nbaRoute() {
   const days = await Promise.all([0, 1, 2, 3].map((k) => jget(`${ESPN_SITE}/scoreboard?dates=${ymd(now + k * 86400000)}&limit=100`).catch(() => ({ events: [] }))));
   const seen = new Set(), up = days.flatMap((x) => x.events || []).filter((e) => !seen.has(e.id) && seen.add(e.id)).filter((e) => e.status?.type?.state === "pre"), rows = [];
   for (const e of up.slice(0, 30)) {
-    const c = e.competitions?.[0], H = c?.competitors?.find((x) => x.homeAway === "home"), A = c?.competitors?.find((x) => x.homeAway === "away"); if (!H || !A) continue;
+    const c = e.competitions?.[0], H = c?.competitors?.find((x) => x.homeAway === "home"), A = c?.competitors?.find((x) => x.homeAway === "away"); if (!H || !A || /^TBD$/i.test(H.team?.displayName || "") || /^TBD$/i.test(A.team?.displayName || "")) continue;
     const home = H.team.displayName, away = A.team.displayName, t = Date.parse(e.date) / 1000, P = fit.P(home, away), offers = []; let src = null;
     try { // Superbet: zwycięzca z dogrywką, handicap i suma punktów (różne linie)
       const ev = (await sbList()).filter((x) => x.sport === 4 && Math.abs(x.t - t) < 4 * 3600).map((x) => { const [h, a] = x.name.split("·"); return { ...x, h, a, sc: sbSim(home, h) + sbSim(away, a) }; }).sort((x, y) => y.sc - x.sc)[0];

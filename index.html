@@ -540,7 +540,8 @@ async function showNba() {
     const vb = m.value.length ? m.value.map((x) => `<span>${esc(x.label)}<b>${odd(x.odds)}</b><i>EV ${pcs(x.ev)}</i></span>`).join("") : "";
     return `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px"><b>${esc(m.away)} @ ${esc(m.home)}</b><span class="mini">${tm(m.t)}</span></div>
       <p class="mini" style="margin:6px 0 0">Model: ${esc(m.home)} ${Math.round(m.exp.home)} – ${Math.round(m.exp.away)} ${esc(m.away)}${m.src ? ` · kursy: ${esc(m.src)}` : " · brak kursów"}</p>
-      ${vb ? `<div class="mkc">${vb}</div>` : `<p class="mini" style="margin:8px 0 0">Żadne zdarzenie nie przekracza progów EV.</p>`}</div>`;
+      ${(m.main || []).map((x) => `<div class="tr" style="grid-template-columns:1fr auto auto"><span>${esc(x.label)}</span><b>${odd(x.odds)}</b><span class="mini">model ${pcx(x.pm)} · rynek ${pcx(x.pmk)}</span></div>`).join("")}
+      ${vb ? `<p class="mini" style="margin:8px 0 0">Dodatnia wartość oczekiwana według reguły z testu:</p><div class="mkc">${vb}</div>` : m.main?.length ? `<p class="mini" style="margin:8px 0 0">Żadne zdarzenie nie przekracza progów EV.</p>` : ""}</div>`;
   }).join("");
   const mk = Object.entries(B.markets).map(([k, M]) => { const T = M.test;
     return `<div class="card"><h3 style="margin-top:0">${esc(M.name)}</h3>

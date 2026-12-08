@@ -2266,7 +2266,9 @@ async function nbaRoute() {
           if (!k) continue;
           const g = k + ":" + (line ?? ""); const x = grp.get(g) || { k, line, o: [null, null] }; x.o[side] = o.price; grp.set(g, x);
         }
-        for (const x of grp.values()) if (x.o[0] && x.o[1]) offers.push(x);
+        const best = new Map(); // tylko główna linia (najbardziej wyrównane kursy), bo tylko takie sprawdza test wsteczny
+        for (const x of grp.values()) if (x.o[0] && x.o[1]) { const b = best.get(x.k); if (!b || Math.abs(x.o[0] - x.o[1]) < Math.abs(b.o[0] - b.o[1])) best.set(x.k, x); }
+        offers.push(...best.values());
         if (offers.length) src = "Superbet";
       }
     } catch {}
@@ -2282,7 +2284,7 @@ async function nbaRoute() {
         outs.push({ k: x.k, label, line: x.line, odds: x.o[s], pm: s ? 1 - pm : pm, pmk: mk[s], p, ev, value: ev > cfg.th }); });
     }
     rows.push({ id: e.id, t, home, away, src, exp: { home: P.ph, away: P.pa }, value: outs.filter((x) => x.value).sort((a, b) => b.ev - a.ev),
-      main: outs.filter((x) => x.k === "ml" || Math.abs((x.line ?? 0) - (x.k === "sp" ? -P.m : P.T)) < 30).sort((a, b) => b.p - a.p).slice(0, 4) });
+      main: outs });
   }
   return { backtest: bt, scan: NBA.scanInfo, matches: rows };
 }
@@ -2305,7 +2307,7 @@ async function tick(force = false) { // budzi serwis, odświeża dane meczowe i 
     for (const c of Object.keys(COMPS)) await ALS.run(c, async () => { if (analysisLog.filter((t) => Date.now() - t < HOUR).length < 14) await recapRoute(); }).catch(() => {});
     learnJob().catch(() => {});
     vbBacktest().catch(() => {});
-    nbaScanJob();
+    Promise.resolve(nbaScanJob()).then(() => nbaGames()).then((g) => g.length >= 1500 && nbaBacktest()).catch(() => {});
     searchIndex();
   } catch (e) { info.error = String(e.message || e); } finally { tickRunning = false; lastTickInfo = info; }
   return info;

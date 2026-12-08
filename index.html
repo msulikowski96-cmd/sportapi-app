@@ -971,6 +971,8 @@ async function showCompare() {
 function go(v) {
   view = v; clearInterval(timer); clearTimeout(timer); timer = null;
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
+  const nba = v === "nba"; $("#cname").textContent = nba ? "NBA" : COMPS[COMP].name; $("#cs").style.display = nba ? "none" : "";
+  $(".ttl p").textContent = nba ? "Model, kursy i test wsteczny" : "Jak grają drużyny: styl, mocne i słabe strony";
   window.scrollTo({ top: 0 });
   ({ live: showLive, round: showRound, fc: showForecasts, table: showTable, teams: showTeams, cmp: showCompare, nba: showNba }[v] || showTable)();
 }

@@ -27,6 +27,7 @@ const cache = new Map();
 class HttpErr extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
 async function callApi(apiPath, ttlMs = 120000) {
+  if (!KEY) throw new HttpErr(503, "Brak zmiennej środowiskowej RAPIDAPI_KEY");
   const hit = cache.get(apiPath);
   if (hit && Date.now() - hit.t < ttlMs) return hit.v;
   try {
@@ -170,6 +171,7 @@ const inflight = new Map();
 const FS_LIMIT_MSG = "Dzienny limit Flashscore API (30 zapytań) został wyczerpany – odnowi się w ciągu doby.";
 
 function fsCall(p, ttl = 2 * HOUR) {
+  if (!KEY) return Promise.reject(new HttpErr(503, "Brak zmiennej środowiskowej RAPIDAPI_KEY"));
   const ck = "FS:" + p, hit = cache.get(ck);
   if (hit && Date.now() - hit.t < ttl) return Promise.resolve(hit.v);
   if (inflight.has(ck)) return inflight.get(ck);
@@ -1066,8 +1068,84 @@ function teamTips(season, clubId) { // jak model trafiał mecze tej drużyny (te
 }
 // --- baza: typ zapisany przed meczem (aktualizowany najpóźniej 1 h przed startem), potem rozliczany ---
 const DB_URL = process.env.DATABASE_URL;
+const MEM_DB = { tips: new Map(), kv: new Map(), pushSubs: new Map(), nba: new Map() };
+if (!DB_URL) console.warn("[AI Studio] DATABASE_URL not set — using in-memory store (data will not persist across restarts)");
+
+function memSql(query, params = []) {
+  const q = query.replace(/\s+/g, " ").trim();
+  const nowMs = Date.now(), nowIso = () => new Date().toISOString();
+  if (/^(CREATE TABLE|ALTER TABLE)\b/i.test(q)) return [];
+
+  if (/FROM app_kv/i.test(q)) {
+    const m = q.match(/WHERE k = '([^']+)'/i);
+    const k = m ? m[1] : params[0];
+    return MEM_DB.kv.has(k) ? [{ v: MEM_DB.kv.get(k) }] : [];
+  }
+  if (/INSERT INTO app_kv/i.test(q)) {
+    const m = q.match(/VALUES \('([^']+)', \$1\)/i);
+    const k = m ? m[1] : params[0], v = m ? params[0] : params[1];
+    if (/DO NOTHING/i.test(q)) { if (!MEM_DB.kv.has(k)) MEM_DB.kv.set(k, v); }
+    else MEM_DB.kv.set(k, v);
+    return [];
+  }
+
+  if (/SELECT endpoint, p256dh, auth FROM push_subs/i.test(q)) return [...MEM_DB.pushSubs.values()];
+  if (/SELECT count\(\*\)::int AS n FROM push_subs/i.test(q)) return [{ n: MEM_DB.pushSubs.size }];
+  if (/INSERT INTO push_subs/i.test(q)) {
+    MEM_DB.pushSubs.set(params[0], { endpoint: params[0], p256dh: params[1], auth: params[2], created_at: nowIso(), fails: 0 });
+    return [];
+  }
+  if (/DELETE FROM push_subs WHERE endpoint = \$1/i.test(q)) { MEM_DB.pushSubs.delete(params[0]); return []; }
+  if (/DELETE FROM push_subs WHERE fails >= 5/i.test(q)) {
+    for (const [k, v] of MEM_DB.pushSubs) if (v.fails >= 5) MEM_DB.pushSubs.delete(k);
+    return [];
+  }
+  if (/UPDATE push_subs SET fails = 0/i.test(q)) { const s = MEM_DB.pushSubs.get(params[0]); if (s) s.fails = 0; return []; }
+  if (/UPDATE push_subs SET fails = fails \+ 1/i.test(q)) { const s = MEM_DB.pushSubs.get(params[0]); if (s) s.fails++; return []; }
+
+  if (/SELECT id FROM nba_games/i.test(q)) return [...MEM_DB.nba.values()].map((r) => ({ id: r.id }));
+  if (/SELECT \* FROM nba_games ORDER BY t/i.test(q)) return [...MEM_DB.nba.values()].sort((a, b) => a.t - b.t);
+  if (/INSERT INTO nba_games/i.test(q)) {
+    for (let i = 0; i + 15 < params.length; i += 16) {
+      const id = params[i];
+      if (!MEM_DB.nba.has(id)) {
+        MEM_DB.nba.set(id, { id, season: params[i + 1], t: params[i + 2], home: params[i + 3], away: params[i + 4], hs: params[i + 5], aws: params[i + 6],
+          ml_h: params[i + 7], ml_a: params[i + 8], spread: params[i + 9], sp_h: params[i + 10], sp_a: params[i + 11], total: params[i + 12], ov: params[i + 13], un: params[i + 14], prov: params[i + 15] });
+      }
+    }
+    return [];
+  }
+
+  if (/INSERT INTO ai_tips/i.test(q)) {
+    const key = `${params[0]}:${params[1]}`, ex = MEM_DB.tips.get(key), koIso = new Date(Number(params[3]) * 1000).toISOString();
+    const row = { comp: params[0], match_id: params[1], round: params[2], kickoff: koIso, home: params[4], away: params[5], home_id: params[6], away_id: params[7],
+      p_home: params[8], p_draw: params[9], p_away: params[10], pick: params[11], xg_home: params[12], xg_away: params[13], score_h: params[14], score_a: params[15],
+      created_at: ex?.created_at || nowIso(), updated_at: nowIso(), res_h: ex?.res_h ?? null, res_a: ex?.res_a ?? null, settled_at: ex?.settled_at ?? null,
+      correct: ex?.correct ?? null, exact: ex?.exact ?? null, brier: ex?.brier ?? null, reason: ex?.reason ?? null, reason_key: ex?.reason_key ?? null, reason_at: ex?.reason_at ?? null,
+      pushed_pre: ex?.pushed_pre ?? false, pushed_res: ex?.pushed_res ?? false, sb_pick: ex?.sb_pick ?? null, sb_at: ex?.sb_at ?? null, sb_won: ex?.sb_won ?? null, sb_done: ex?.sb_done ?? false };
+    if (!ex || (!ex.settled_at && nowMs < Date.parse(ex.kickoff) - 3600000 && nowMs < Date.parse(koIso) - 3600000)) MEM_DB.tips.set(key, row);
+    return [];
+  }
+  const tipRows = (c) => [...MEM_DB.tips.values()].filter((r) => r.comp === c);
+  if (/SELECT \* FROM ai_tips WHERE comp = \$1/i.test(q)) return tipRows(params[0]);
+  if (/FROM ai_tips WHERE comp = \$1 AND settled_at IS NULL AND kickoff < now\(\)/i.test(q)) return tipRows(params[0]).filter((r) => !r.settled_at && Date.parse(r.kickoff) < nowMs);
+  if (/FROM ai_tips WHERE comp = \$1 AND NOT pushed_pre/i.test(q)) return tipRows(params[0]).filter((r) => !r.pushed_pre && !r.settled_at && Date.parse(r.kickoff) > nowMs && Date.parse(r.kickoff) < nowMs + 90 * 60000).sort((a, b) => Date.parse(a.kickoff) - Date.parse(b.kickoff));
+  if (/FROM ai_tips WHERE comp = \$1 AND NOT pushed_res/i.test(q)) return tipRows(params[0]).filter((r) => !r.pushed_res && r.settled_at && Date.parse(r.settled_at) > nowMs - 12 * 3600000).sort((a, b) => Date.parse(a.kickoff) - Date.parse(b.kickoff));
+  if (/FROM ai_tips WHERE comp = \$1 AND settled_at IS NULL AND kickoff > now\(\) \+ interval '1 hour'/i.test(q)) return tipRows(params[0]).filter((r) => !r.settled_at && Date.parse(r.kickoff) > nowMs + 3600000 && Date.parse(r.kickoff) < nowMs + 7 * 86400000).sort((a, b) => Date.parse(a.kickoff) - Date.parse(b.kickoff));
+  if (/FROM ai_tips WHERE comp = \$1 AND settled_at IS NOT NULL AND sb_pick IS NOT NULL AND NOT sb_done/i.test(q)) return tipRows(params[0]).filter((r) => r.settled_at && r.sb_pick && !r.sb_done);
+  if (/SELECT sb_pick, sb_won FROM ai_tips WHERE comp = \$1/i.test(q)) return tipRows(params[0]).filter((r) => r.sb_done && r.sb_won != null).sort((a, b) => Date.parse(b.kickoff) - Date.parse(a.kickoff));
+  if (/UPDATE ai_tips SET res_h = \$3/i.test(q)) { const r = MEM_DB.tips.get(`${params[0]}:${params[1]}`); if (r) Object.assign(r, { res_h: params[2], res_a: params[3], correct: params[4], exact: params[5], brier: params[6], settled_at: nowIso() }); return []; }
+  if (/UPDATE ai_tips SET reason = \$3/i.test(q)) { const r = MEM_DB.tips.get(`${params[0]}:${params[1]}`); if (r) Object.assign(r, { reason: params[2], reason_key: params[3], reason_at: nowIso() }); return []; }
+  if (/UPDATE ai_tips SET pushed_pre = true/i.test(q)) { const set = new Set(params[1] || []); for (const r of tipRows(params[0])) if (set.has(r.match_id)) r.pushed_pre = true; return []; }
+  if (/UPDATE ai_tips SET pushed_res = true/i.test(q)) { const set = new Set(params[1] || []); for (const r of tipRows(params[0])) if (set.has(r.match_id)) r.pushed_res = true; return []; }
+  if (/UPDATE ai_tips SET sb_pick = \$3/i.test(q)) { const r = MEM_DB.tips.get(`${params[0]}:${params[1]}`); if (r && (!/settled_at IS NULL/i.test(q) || (!r.settled_at && nowMs < Date.parse(r.kickoff) - 3600000))) Object.assign(r, { sb_pick: params[2], sb_at: nowIso() }); return []; }
+  if (/UPDATE ai_tips SET sb_done = true/i.test(q)) { const r = MEM_DB.tips.get(`${params[0]}:${params[1]}`); if (r) r.sb_done = true; return []; }
+  if (/UPDATE ai_tips SET sb_won = \$3/i.test(q)) { const r = MEM_DB.tips.get(`${params[0]}:${params[1]}`); if (r) Object.assign(r, { sb_won: params[2], sb_done: true }); return []; }
+  return [];
+}
+
 async function sql(query, params = []) {
-  if (!DB_URL) throw new HttpErr(503, "Brak zmiennej środowiskowej DATABASE_URL (zapisywanie typów wyłączone)");
+  if (!DB_URL) return memSql(query, params);
   const r = await fetch(`https://${new URL(DB_URL).host}/sql`, { method: "POST", headers: { "Neon-Connection-String": DB_URL, "Content-Type": "application/json" },
     body: JSON.stringify({ query, params }), signal: AbortSignal.timeout(20000) });
   const d = await r.json().catch(() => ({}));
@@ -1082,7 +1160,6 @@ const ensureTipsSchema = () => (tipsSchema ||= sql(`CREATE TABLE IF NOT EXISTS a
   res_h int, res_a int, settled_at timestamptz, correct boolean, exact boolean, brier real, PRIMARY KEY (comp, match_id))`).catch((e) => { tipsSchema = null; throw e; }));
 const TIP_HORIZON = 7 * 86400, TIP_FREEZE = 3600;
 async function syncTips() { // zapis typów na najbliższe 7 dni + rozliczenie zakończonych meczów (bieżące rozgrywki)
-  if (!DB_URL) return { off: true };
   await ensureTipsSchema();
   const season = await tmSeason(), model = tipModel(season), now = Math.floor(Date.now() / 1000), c = comp();
   const up = season.matches.filter((m) => m.status === "notstarted" && m.timestamp > now + TIP_FREEZE && m.timestamp < now + TIP_HORIZON);
@@ -1112,7 +1189,6 @@ async function syncTips() { // zapis typów na najbliższe 7 dni + rozliczenie z
 }
 async function storedTips() { // zapisane typy bieżących rozgrywek (pamięć 60 s)
   const st = CS();
-  if (!DB_URL) return new Map();
   if (st.TIPS && Date.now() - st.TIPS_AT < 60000) return st.TIPS;
   try { await ensureTipsSchema(); const rows = await sql(`SELECT * FROM ai_tips WHERE comp = $1`, [comp()]); st.TIPS = new Map(rows.map((r) => [r.match_id, r])); st.TIPS_AT = Date.now(); }
   catch { st.TIPS ||= new Map(); }
@@ -1136,7 +1212,7 @@ async function tipsRoute() {
   const T = (r) => ({ id: "tm-" + r.match_id, round: r.round, kickoff: r.kickoff, home: r.home, away: r.away, p1: r.p_home, px: r.p_draw, p2: r.p_away, pick: r.pick,
     score: [r.score_h, r.score_a], res: r.settled_at ? [r.res_h, r.res_a] : null, correct: r.correct, exact: r.exact });
   await loadLearn();
-  return { db: !!DB_URL, since: rows.length ? rows[rows.length - 1].created_at : null, live, backtest: bt, learn: learnState(), sb: await sbStats().catch(() => null), markets: (() => { try { return Object.values(mkBacktest(season)); } catch { return []; } })(),
+  return { db: true, since: rows.length ? rows[rows.length - 1].created_at : null, live, backtest: bt, learn: learnState(), sb: await sbStats().catch(() => null), markets: (() => { try { return Object.values(mkBacktest(season)); } catch { return []; } })(),
     upcoming: rows.filter((r) => !r.settled_at && Date.parse(r.kickoff) > Date.now()).reverse().map(T), recent: set.slice(0, 40).map(T) };
 }
 async function tipRoute(matchId) {
@@ -1172,7 +1248,7 @@ function teamFacts(season, id, P) {
 }
 function reasonsJob() { // dopisuje uzasadnienia AI do zapisanych typów (po 3 mecze w jednym zapytaniu)
   const st = CS();
-  if (st.REASONJOB || !NV_KEY || !DB_URL) return st.REASONJOB || null;
+  if (st.REASONJOB || !NV_KEY) return st.REASONJOB || null;
   st.REASONJOB = (async () => {
     await ensureReasonCols();
     st.TIPS_AT = 0;
@@ -1229,7 +1305,7 @@ async function forecastsRoute() {
   const next = season.matches.filter((m) => m.status === "notstarted").sort((a, b) => a.timestamp - b.timestamp)[0];
   let mkFor = () => [];
   try { const model = tipModel(season), hist = mkBacktest(season); mkFor = (r) => mkBest(marketsFor(season, r.home_id, r.away_id, model, restDr(r.home_id, r.away_id, Date.parse(r.kickoff) / 1000)), hist); } catch {}
-  return { db: !!DB_URL, ai: !!NV_KEY, pending, aiError: CS().REASON_ERR || null, aiRunning: !!CS().REASONJOB, nextMatch: next ? next.timestamp : null,
+  return { db: true, ai: !!NV_KEY, pending, aiError: CS().REASON_ERR || null, aiRunning: !!CS().REASONJOB, nextMatch: next ? next.timestamp : null,
     matches: rows.map((r) => ({ mk: mkFor(r), id: "tm-" + r.match_id, round: r.round, kickoff: r.kickoff, home: r.home, away: r.away, p1: r.p_home, px: r.p_draw, p2: r.p_away, pick: r.pick,
       score: [r.score_h, r.score_a], xg: [r.xg_home, r.xg_away], started: Date.parse(r.kickoff) <= now,
       sb: (() => { try { const x = r.sb_pick && JSON.parse(r.sb_pick); return x?.pick ? { pick: x.pick, why: x.why, won: r.sb_won } : null; } catch { return null; } })(),
@@ -1461,7 +1537,6 @@ async function pushTo(sub, msg) {
   return r.status;
 }
 async function pushAll(msg) { // wysyła do wszystkich subskrybentów, usuwa wygasłe (404/410)
-  if (!DB_URL) return 0;
   await ensurePush();
   const subs = await sql(`SELECT endpoint, p256dh, auth FROM push_subs`);
   let ok = 0;
@@ -1478,7 +1553,6 @@ async function pushAll(msg) { // wysyła do wszystkich subskrybentów, usuwa wyg
 }
 const tipLabel = (t) => `${t.home} – ${t.away}: typ ${t.pick === "1" ? "gospodarz" : t.pick === "2" ? "gość" : "remis"} ${t.score_h}:${t.score_a} (${Math.round(Math.max(t.p_home, t.p_draw, t.p_away) * 100)}%)`;
 async function pushJob() { // typy godzinę przed meczem i rozliczenia po meczach (bieżące rozgrywki)
-  if (!DB_URL) return {};
   await ensurePush();
   const c = comp(), out = { pre: 0, res: 0 };
   const nSubs = Number((await sql(`SELECT count(*)::int AS n FROM push_subs`))[0]?.n || 0);
@@ -1499,7 +1573,6 @@ async function pushJob() { // typy godzinę przed meczem i rozliczenia po meczac
   return out;
 }
 async function pushRoute(p, body) {
-  if (!DB_URL) throw new HttpErr(503, "Powiadomienia wymagają bazy danych (DATABASE_URL)");
   await ensurePush();
   if (p === "/api/push/key") return { key: VAPID.pub };
   const sub = body?.subscription || body;
@@ -1663,7 +1736,7 @@ function learnBins(preds, cal) { // wiarygodność: gdy model daje X% na swój t
   return bins.filter((b) => b.n).map((b) => ({ from: b.from, to: b.to, n: b.n, pred: b.pred / b.n, hit: b.hit / b.n }));
 }
 async function loadLearn() {
-  if (learnLoaded) return; if (!DB_URL) { learnLoaded = true; return; }
+  if (learnLoaded) return;
   try {
     await sql(`CREATE TABLE IF NOT EXISTS app_kv (k text PRIMARY KEY, v text NOT NULL)`);
     const r = await sql(`SELECT v FROM app_kv WHERE k = 'tiplearn'`);
@@ -1689,7 +1762,7 @@ async function learnJob(force = false) { // uruchamiane w tle; rzadko: gdy przyb
     CAL = useCal; PVER++;
     const rec = { at: Date.now(), n, tuneAdopted: adopted, before: t.start, after: adopted ? brierOf(preds) : t.start, tuneGain: gain, cal: useCal, rawBrier: raw, calBrier: useCal === cal ? calB : raw };
     LEARN = { ...LEARN, params: TP, cal: useCal, at: rec.at, n, before: rec.before, after: rec.after, calBrier: rec.calBrier, rawBrier: raw, bins: learnBins(preds, useCal), history: [rec, ...(LEARN.history || [])].slice(0, 10), err: null };
-    if (DB_URL) await sql(`INSERT INTO app_kv (k, v) VALUES ('tiplearn', $1) ON CONFLICT (k) DO UPDATE SET v = EXCLUDED.v`, [JSON.stringify({ ...LEARN, running: false })]);
+    await sql(`INSERT INTO app_kv (k, v) VALUES ('tiplearn', $1) ON CONFLICT (k) DO UPDATE SET v = EXCLUDED.v`, [JSON.stringify({ ...LEARN, running: false })]);
     for (const c of Object.keys(COMPS)) await ALS.run(c, async () => { CS().TIPS_AT = 0; }).catch(() => {});
     return rec;
   } catch (e) { LEARN.err = String(e.message || e); throw e; } finally { LEARN.running = false; }
@@ -1921,7 +1994,7 @@ async function sbAI(items) { // items: [{id, mecz, oczekiwane, kandydaci}] → M
 }
 function sbJob() { // dla zapisanych typów: dobiera zdarzenie z oferty Superbet (po 3 mecze na zapytanie AI); zamraża godzinę przed meczem
   const st = CS();
-  if (st.SBJOB || !DB_URL) return st.SBJOB || null;
+  if (st.SBJOB) return st.SBJOB || null;
   st.SBJOB = (async () => {
     await ensureSbCols();
     const season = await tmSeason(), byId = new Map(season.matches.map((m) => [String(m.match_id), m])), now = Date.now();
@@ -1952,7 +2025,6 @@ function sbJob() { // dla zapisanych typów: dobiera zdarzenie z oferty Superbet
   return st.SBJOB;
 }
 async function sbSettle() { // rozlicza wybrane zdarzenia po meczu (rożne i kartki ze statystyk meczu)
-  if (!DB_URL) return 0;
   await ensureSbCols();
   const rows = await sql(`SELECT match_id, sb_pick, res_h, res_a, kickoff FROM ai_tips WHERE comp = $1 AND settled_at IS NOT NULL AND sb_pick IS NOT NULL AND NOT sb_done`, [comp()]);
   let n = 0;
@@ -1969,7 +2041,6 @@ async function sbSettle() { // rozlicza wybrane zdarzenia po meczu (rożne i kar
   return n;
 }
 async function sbStats() {
-  if (!DB_URL) return null;
   await ensureSbCols();
   const rows = await sql(`SELECT sb_pick, sb_won FROM ai_tips WHERE comp = $1 AND sb_done AND sb_won IS NOT NULL ORDER BY kickoff DESC`, [comp()]);
   const L = rows.map((r) => { try { return { won: r.sb_won, odds: JSON.parse(r.sb_pick).pick.odds, label: JSON.parse(r.sb_pick).pick.label }; } catch { return null; } }).filter(Boolean);
@@ -2126,7 +2197,7 @@ async function nbaOddsOf(id) {
 }
 async function pool(items, n, fn) { const out = []; let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const k = i++; try { out[k] = await fn(items[k]); } catch (e) { out[k] = { err: String(e.message || e) }; } } })); return out; }
 function nbaScanJob(budget = 700) { // przegląd kalendarza dzień po dniu (ESPN nie przyjmuje zakresu dat); zapisuje zakończone mecze (sezon zasadniczy i play-off) z kursami
-  if (NBA.scan || !DB_URL) return NBA.scan;
+  if (NBA.scan) return NBA.scan;
   NBA.scan = (async () => {
     await ensureNba();
     const kv = await sql(`SELECT v FROM app_kv WHERE k = 'nba_scan'`), cur0 = kv[0] ? Number(kv[0].v) : NBA_FROM, known = new Set((await sql(`SELECT id FROM nba_games`)).map((r) => r.id));
@@ -2445,7 +2516,6 @@ const server = http.createServer(async (req, res) => {
     } catch (e) { return send(res, e.status || 400, { error: String(e.message || e) }); }
   }
   if (p.startsWith("/api/")) {
-    if (!KEY) return send(res, 500, { error: "Brak zmiennej środowiskowej RAPIDAPI_KEY" });
     try {
       const r = await ALS.run(c, () => route(p, u.searchParams));
       return send(res, r.status, r.data);
@@ -2462,7 +2532,7 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
-server.listen(PORT, () => console.log(`Ekstraklasa działa na http://localhost:${PORT}`));
+server.listen(PORT, "0.0.0.0", () => console.log(`Ekstraklasa działa na http://0.0.0.0:${PORT}`));
 // pętla w procesie (gdy serwis nie śpi); gdy śpi – budzi go zewnętrzny ping /api/tick
 setInterval(() => { tick().catch(() => {}); }, 10 * 60000).unref();
 setTimeout(() => { tick().catch(() => {}); }, 20000).unref();

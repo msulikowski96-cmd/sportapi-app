@@ -68,8 +68,8 @@ async function nvidia(messages, opt = {}) { // opt.think=false: bez fazy rozumow
     method: "POST",
     headers: { Authorization: `Bearer ${NV_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: NV_MODEL, messages, max_tokens: opt.maxTokens || 6000, temperature: 0.4, top_p: 0.95,
-      chat_template_kwargs: opt.think === false ? { enable_thinking: false } : { enable_thinking: true, medium_effort: true },
+      model: opt.model || NV_MODEL, messages, max_tokens: opt.maxTokens || 6000, temperature: opt.temperature ?? 0.4, top_p: 0.95,
+      ...(opt.model && opt.model !== NV_MODEL ? {} : { chat_template_kwargs: opt.think === false ? { enable_thinking: false } : { enable_thinking: true, medium_effort: true } }),
     }),
     signal: AbortSignal.timeout(opt.timeout || 150000),
   });
@@ -1336,6 +1336,94 @@ async function forecastsRoute() {
       reason: r.reason && r.reason_key === reasonKey(r) ? r.reason : null, staleReason: r.reason && r.reason_key !== reasonKey(r) ? r.reason : null })) };
 }
 
+// ---------- analizy: AI wybiera 2–3 najciekawsze mecze najbliższej kolejki i pisze do każdego artykuł (do 1000 słów) ----------
+const ART_MODEL = "nvidia/nemotron-3-ultra-550b-a55b";
+let artTbl = null; const ART_MEM = new Map();
+const ensureArt = () => (artTbl ||= (DB_URL ? sql(`CREATE TABLE IF NOT EXISTS ai_articles (comp text NOT NULL, match_id text NOT NULL, round text, kickoff timestamptz, home text, away text,
+  title text, lead text, body text, words int, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (comp, match_id))`) : Promise.resolve()).catch((e) => { artTbl = null; throw e; }));
+async function artRows() {
+  await ensureArt();
+  if (!DB_URL) return [...ART_MEM.values()].filter((a) => a.comp === comp());
+  return sql(`SELECT * FROM ai_articles WHERE comp = $1 ORDER BY kickoff DESC LIMIT 40`, [comp()]);
+}
+async function artSave(a) {
+  if (!DB_URL) { ART_MEM.set(a.comp + ":" + a.match_id, { ...a, created_at: new Date().toISOString() }); return; }
+  await sql(`INSERT INTO ai_articles (comp, match_id, round, kickoff, home, away, title, lead, body, words) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+    ON CONFLICT (comp, match_id) DO UPDATE SET title = $7, lead = $8, body = $9, words = $10, created_at = now()`, [a.comp, a.match_id, a.round, a.kickoff, a.home, a.away, a.title, a.lead, a.body, a.words]);
+}
+function artPick(rows, season, mv) { // najciekawsze mecze najbliższej kolejki: wyrównane szanse + klasa drużyn + miejsca w tabeli
+  const now = Date.now(), up = rows.filter((r) => !r.settled_at && Date.parse(r.kickoff) > now + 2 * HOUR && Date.parse(r.kickoff) < now + 9 * 86400000);
+  if (!up.length) return [];
+  const round = up.sort((a, b) => Date.parse(a.kickoff) - Date.parse(b.kickoff))[0].round, inRound = up.filter((r) => r.round === round);
+  const table = new Map(standingsUpTo(season, 999).map((e) => [e.id, e])), n = table.size || 18, vals = inRound.map((r) => (mv.get(r.home_id) || 0) + (mv.get(r.away_id) || 0)).sort((a, b) => a - b);
+  const score = (r) => { const close = 1 - Math.abs(r.p_home - r.p_away), v = vals.indexOf((mv.get(r.home_id) || 0) + (mv.get(r.away_id) || 0)) / Math.max(1, vals.length - 1);
+    const pos = [table.get(r.home_id)?.pos, table.get(r.away_id)?.pos].filter(Boolean), top = pos.length ? 1 - (pos.reduce((a, b) => a + b, 0) / pos.length - 1) / n : 0.5;
+    return 0.4 * close + 0.35 * v + 0.25 * top; };
+  return inRound.sort((a, b) => score(b) - score(a)).slice(0, inRound.length >= 6 ? 3 : 2);
+}
+function artJob() {
+  const st = CS();
+  if (st.ARTJOB || !NV_KEY) return st.ARTJOB || null;
+  st.ARTJOB = (async () => {
+    const stored = await storedTips(), season = await tmSeason(), { mv } = tipData(season), have = new Set((await artRows()).map((a) => a.match_id));
+    const todo = artPick([...stored.values()], season, mv).filter((r) => !have.has(r.match_id)).slice(0, 1); // jeden artykuł na przebieg
+    if (!todo.length) return;
+    const now = Date.now(); analysisLog = analysisLog.filter((x) => now - x < HOUR);
+    if (analysisLog.length >= 18) { st.ART_ERR = "limit zapytań AI na godzinę"; return; }
+    analysisLog.push(now);
+    const r = todo[0], model = tipModel(season);
+    const P = CS().GAMES.running ? null : (() => { try { return leagueProfiles(season); } catch { return null; } })();
+    const table = new Map(standingsUpTo(season, 999).map((e) => [e.id, e]));
+    const rel = (x) => (x == null ? null : (x >= 0 ? "+" : "") + Math.round((Math.exp(x) - 1) * 100) + "%");
+    const [th, ta] = await Promise.all([withDeadline(tmTeam(r.home_id, season), 60000), withDeadline(tmTeam(r.away_id, season), 60000)]);
+    const side = (id, name, t) => { const tb = table.get(id), rt = model.rating(id);
+      return { nazwa: name, tabela: tb ? `${tb.pos}. miejsce, ${tb.p} pkt, strzelone ${tb.gf}, bilans bramek ${tb.gd > 0 ? "+" : ""}${tb.gd}` : null, wartosc_kadry_top18_mln_eur: mv.get(id) ? Math.round(mv.get(id) / 1e5) / 10 : null,
+        atak_wzgledem_sredniej_ligi: rel(rt?.att), obrona_wzgledem_sredniej_ligi: rt ? rel(rt.def) : null, ...teamFacts(season, id, P), ...(teamCtx(t) || {}) }; };
+    const h2h = season.matches.filter((m) => m.status === "finished" && m.home != null && [m.home_team.team_id, m.away_team.team_id].sort().join() === [r.home_id, r.away_id].sort().join())
+      .map((m) => `${m.home_team.name} – ${m.away_team.name} ${m.home}:${m.away}`);
+    const data = { rozgrywki: COMPS[comp()].name, kolejka: r.round, mecz: `${r.home} – ${r.away}`, termin: new Date(r.kickoff).toLocaleString("pl-PL", { timeZone: "Europe/Warsaw", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }),
+      model: { szanse_proc: { gospodarze: Math.round(r.p_home * 100), remis: Math.round(r.p_draw * 100), goscie: Math.round(r.p_away * 100) }, najbardziej_prawdopodobny_wynik: `${r.score_h}:${r.score_a}`,
+        oczekiwane_gole: [+Number(r.xg_home).toFixed(1), +Number(r.xg_away).toFixed(1)], krotkie_uzasadnienie: r.reason || null },
+      gospodarze: side(r.home_id, r.home, th), goscie: side(r.away_id, r.away, ta), mecze_bezposrednie_w_sezonie: h2h };
+    const system = "Jesteś dziennikarzem sportowym piszącym zapowiedzi meczów dla polskiego portalu piłkarskiego. Piszesz żywo, konkretnie i rzetelnie, jak dobry publicysta, nie jak raport. " +
+      "Opierasz się WYŁĄCZNIE na danych z wiadomości: nie wymyślasz kontuzji, transferów, wypowiedzi, historii klubów ani faktów spoza danych. Litera W w formie to wygrana, R remis, P porażka. " +
+      "Liczby wplatasz w tekst i tłumaczysz, co znaczą; nie wypisujesz ich ciągiem. Nie piszesz o zakładach, kursach ani bukmacherach. Prognozę modelu przedstawiasz jako ocenę statystyczną, nie pewnik. " +
+      "Zakazane, bo nie ma tego w danych: nazwy stadionów, przydomki klubów, narodowości zawodników, przewidywane składy, ustawienia i zmiany pozycji („X przesunie się na…”), wypowiedzi trenerów. Drużynę nazywasz liderem tylko, gdy jest na 1. miejscu. " +
+      "Klub nazywasz jego nazwą (np. Lech, Lech Poznań), nigdy samym miastem. Dbasz o poprawną odmianę nazw i nazwisk.";
+    const user = `Dane meczu:\n${JSON.stringify(data)}\n\nNapisz zapowiedź tego meczu: 600–1000 słów (NIE więcej niż 1000), po polsku. Struktura:\n` +
+      "TYTUŁ: jedna linia, chwytliwy, ale bez clickbaitu\nLEAD: 1–2 zdania zachęty do lektury\nPotem treść w 4–6 sekcjach, każda z nagłówkiem w osobnej linii zaczynającej się od \"## \". Sekcje mniej więcej: sytuacja obu drużyn (tabela, forma), jak grają (styl, mocne i słabe strony), kluczowe starcie na boisku (atak jednej kontra obrona drugiej, najgroźniejsi zawodnicy i kogo zabraknie), co mówi model i dlaczego, oraz werdykt.\n" +
+      "Akapity oddzielaj pustą linią. Możesz pogrubić kluczowe nazwiska **tak**. Bez list wypunktowanych i bez tabel. Zwróć sam tekst w tym formacie, zaczynając od linii TYTUŁ:.";
+    let text = await nvidia([{ role: "system", content: system }, { role: "user", content: user }], { think: false, maxTokens: 3200, timeout: 240000, model: process.env.ART_MODEL || ART_MODEL });
+    let text2 = text;
+    try { // drugi przebieg: redaktor sprawdza zgodność z danymi i poprawia polszczyznę
+      const ed = await nvidia([{ role: "system", content: "Jesteś redaktorem prowadzącym portalu sportowego. Dostajesz dane meczu i tekst dziennikarza. Twoje zadanie: (1) usuń albo przepisz każde zdanie, które podaje fakt nieobecny w danych (nazwy stadionów, przydomki, narodowości, przewidywane składy i ustawienia, zmiany pozycji, wypowiedzi, wydarzenia spoza danych) lub przeczy danym (np. miejsce w tabeli, liczby, nazwisko trenera); (2) popraw błędy językowe, odmianę i literówki, niezręczne zdania; (3) zachowaj format: linia TYTUŁ:, linia LEAD:, sekcje z nagłówkami \"## \", akapity oddzielone pustą linią; (4) nie skracaj poniżej 600 słów i nie przekraczaj 1000. Zwróć wyłącznie poprawiony tekst, bez komentarzy." },
+        { role: "user", content: `Dane meczu:\n${JSON.stringify(data)}\n\nTekst do redakcji:\n${text}` }], { think: false, maxTokens: 3200, timeout: 240000 });
+      if (/TYTU[ŁL]:/i.test(ed) && ed.split(/\s+/).length > 400) text2 = ed;
+    } catch {}
+    text = text2;
+    const tm = text.match(/^\s*TYTU[ŁL]:\s*(.+)$/mi), lm = text.match(/^\s*LEAD:\s*([\s\S]+?)(?:\n\s*\n|\n##)/mi);
+    let body = text.replace(/^\s*TYTU[ŁL]:.*$/mi, "").replace(/^\s*LEAD:[\s\S]+?(?=\n\s*\n|\n##)/mi, "").trim();
+    const words = body.split(/\s+/).filter(Boolean);
+    if (words.length > 1050) body = words.slice(0, 1000).join(" ").replace(/[^.!?]*$/, "").trim(); // twardy limit 1000 słów, ucięcie na końcu zdania
+    if (!tm || body.split(/\s+/).length < 250) { st.ART_ERR = "nieczytelna odpowiedź AI: " + String(text).slice(0, 200); return; }
+    await artSave({ comp: comp(), match_id: r.match_id, round: r.round, kickoff: r.kickoff, home: r.home, away: r.away, title: tm[1].trim().replace(/^["„]|["”]$/g, ""),
+      lead: lm ? lm[1].trim() : "", body, words: body.split(/\s+/).filter(Boolean).length });
+    st.ART_ERR = null;
+  })().catch((e) => { st.ART_ERR = String(e.message || e); }).finally(() => { st.ARTJOB = null; });
+  return st.ARTJOB;
+}
+async function articlesRoute(id) {
+  const rows = await artRows(), stored = await storedTips();
+  const withRes = (a) => { const t = stored.get(a.match_id); return { id: a.match_id, matchId: "tm-" + a.match_id, round: a.round, kickoff: a.kickoff, home: a.home, away: a.away, title: a.title, lead: a.lead, words: a.words,
+    createdAt: a.created_at, result: t?.settled_at ? [t.res_h, t.res_a] : null, ...(id ? { body: a.body } : {}) }; };
+  if (id) { const a = rows.find((x) => x.match_id === String(id)); if (!a) throw new HttpErr(404, "Nie ma takiej analizy"); return withRes(a); }
+  const season = await tmSeason(), { mv } = tipData(season), have = new Set(rows.map((a) => a.match_id));
+  const planned = artPick([...stored.values()], season, mv), missing = planned.filter((r) => !have.has(r.match_id));
+  if (missing.length) artJob();
+  return { ai: !!NV_KEY, writing: !!CS().ARTJOB, error: CS().ART_ERR || null, pending: missing.map((r) => ({ home: r.home, away: r.away, kickoff: r.kickoff })),
+    articles: rows.sort((a, b) => Date.parse(b.kickoff) - Date.parse(a.kickoff)).map(withRes) };
+}
+
 // ---------- podsumowanie kolejki (liczby + odstępstwa od normy + tekst AI, bez prognoz) ----------
 function standingsUpTo(season, r) {
   const t = new Map();
@@ -2398,7 +2486,7 @@ async function tick(force = false) { // budzi serwis, odświeża dane meczowe i 
     ensureGames(season); info.games = CS().GAMES.map.size;
     for (const c of ["CL", "EL", "UCOL"]) await ALS.run(c, async () => { const s2 = await tmSeason(); await ensureGames(s2); info["games" + c] = CS().GAMES.map.size; }).catch(() => {});
     await ensureGames(season);
-    for (const c of Object.keys(COMPS)) await ALS.run(c, async () => { info["tips" + c] = await syncTips(); CS().TIPSYNC = Date.now(); await reasonsJob(); await sbJob(); info["sb" + c] = await sbSettle().catch((e) => String(e.message || e)); info["push" + c] = await pushJob().catch((e) => String(e.message || e)); }).catch((e) => { info["tips" + c] = String(e.message || e); });
+    for (const c of Object.keys(COMPS)) await ALS.run(c, async () => { info["tips" + c] = await syncTips(); CS().TIPSYNC = Date.now(); await reasonsJob(); await artJob(); await sbJob(); info["sb" + c] = await sbSettle().catch((e) => String(e.message || e)); info["push" + c] = await pushJob().catch((e) => String(e.message || e)); }).catch((e) => { info["tips" + c] = String(e.message || e); });
     for (const c of Object.keys(COMPS)) await ALS.run(c, async () => { if (analysisLog.filter((t) => Date.now() - t < HOUR).length < 14) await recapRoute(); }).catch(() => {});
     learnJob().catch(() => {});
     vbBacktest().catch(() => {});
@@ -2511,6 +2599,7 @@ async function route(p, qs = new URLSearchParams()) {
   if (p === "/api/nba/scan") { nbaScanJob(Number(qs.get("n")) || 700); return { status: 200, data: { started: true, info: NBA.scanInfo } }; }
   if (p === "/api/value") return { status: 200, data: await valueRoute() };
   if (p === "/api/tips") return { status: 200, data: await tipsRoute() };
+  if (p === "/api/articles") return { status: 200, data: await articlesRoute(qs.get("id")) };
   if (p === "/api/forecasts") return { status: 200, data: await forecastsRoute() };
   if ((m = p.match(/^\/api\/tip\/tm-(\d+)$/))) return { status: 200, data: await tipRoute(m[1]) };
   if (p === "/api/search") return { status: 200, data: searchRoute(qs.get("q") || "") };

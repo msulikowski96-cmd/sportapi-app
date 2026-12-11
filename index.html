@@ -36,7 +36,7 @@
   header p { margin:7px 0 0; font-size:13.5px; color:var(--mut); }
   main { max-width:880px; margin:0 auto; padding:6px 16px 28px; }
   nav { position:fixed; left:0; right:0; bottom:0; z-index:20; background:var(--bg2); border-top:2px solid var(--chalk); display:flex; justify-content:space-around; padding:6px 6px calc(6px + env(safe-area-inset-bottom)); transition:background-color .4s; }
-  nav button { flex:1; max-width:120px; background:none; border:0; color:var(--mut); font:500 11px var(--f); display:flex; flex-direction:column; align-items:center; gap:3px; padding:6px 2px; cursor:pointer; border-radius:8px; }
+  nav button { flex:1; min-width:0; max-width:120px; background:none; border:0; color:var(--mut); font:500 10.5px var(--f); letter-spacing:-.01em; display:flex; flex-direction:column; align-items:center; gap:3px; padding:6px 2px; cursor:pointer; border-radius:8px; }
   nav button svg { width:22px; height:22px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
   nav button.on { color:var(--acc); font-weight:700; } nav button:active { background:var(--s2); }
   @media (min-width:760px) { body { padding-bottom:0; } nav { position:sticky; top:0; bottom:auto; border-top:0; border-bottom:2px solid var(--chalk); justify-content:center; gap:4px; padding:6px; }
@@ -145,6 +145,11 @@
   .tr .tt2 { display:flex; align-items:center; gap:7px; grid-column:1; } .tr .tv { grid-column:2; grid-row:1 / 3; text-align:right; align-self:center; font-size:12px; color:var(--mut); }
   .tr .tv b { font-size:20px; font-weight:800; font-stretch:72%; color:var(--txt); } .tr .tv .ok { color:var(--acc); } .tr .tv .no { color:var(--red); } .tr:hover .tt2 span { color:var(--acc); }
   .sbtn { position:absolute; right:18px; top:18px; z-index:2; width:44px; height:44px; border-radius:50%; background:var(--bg2); border:2px solid rgba(238,243,234,.24); color:var(--txt); display:grid; place-items:center; cursor:pointer; transition:background-color .4s; }
+  .art-card { cursor:pointer; } .art-card h3 { margin:6px 0 0; font-size:19px; line-height:1.25; } .art-card .lead { margin:8px 0 0; line-height:1.5; color:var(--txt); opacity:.9; }
+  .art-meta { font-size:12.5px; color:var(--mut); display:flex; gap:8px; flex-wrap:wrap; align-items:center; } .art-meta .res { color:var(--acc); font-weight:700; }
+  .art { max-width:680px; } .art h1 { font-size:27px; line-height:1.18; margin:10px 0 0; } .art .lead { font-size:17.5px; line-height:1.5; margin:12px 0 0; color:var(--txt); }
+  .art .body { font-family:Georgia, "Iowan Old Style", "Times New Roman", serif; font-size:17.5px; line-height:1.68; } .art .body p { margin:0 0 1em; } .art .body h3 { font-family:var(--f); font-size:19px; margin:1.6em 0 .5em; color:var(--acc); }
+  .art .body b { color:#fff; } .art-acts { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 0; }
   .gbtn { right:70px; } body.game .cs { display:none; }
   .gm-top { display:flex; align-items:center; gap:14px; } .gm-ring { width:58px; height:58px; flex:none; border-radius:50%; display:grid; place-items:center; font:800 22px/1 var(--fd, inherit); color:var(--txt);
     background:conic-gradient(var(--acc) calc(var(--p) * 1%), rgba(238,243,234,.14) 0); position:relative; } .gm-ring::after { content:""; position:absolute; inset:5px; border-radius:50%; background:var(--bg2); } .gm-ring b { position:relative; z-index:1; }
@@ -181,6 +186,7 @@
 <nav id="nav">
   <button data-v="live" class="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4"/></svg>Na żywo</button>
   <button data-v="round"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Mecze</button>
+  <button data-v="an"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8.5 9.5h7M8.5 13h7M8.5 16.5h4.5"/></svg>Analizy</button>
   <button data-v="fc"><svg viewBox="0 0 24 24"><circle cx="12" cy="10" r="6.5"/><path d="M9.5 8.2a3 3 0 0 1 2.5-1.4M7 20.5h10M9.2 16.2 8.5 20.5M14.8 16.2l.7 4.3"/></svg>Prognozy</button>
   <button data-v="table"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Tabela</button>
   <button data-v="teams"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.500-3 7.500-7 9-4-1.500-7-4.500-7-9V6z"/></svg>Drużyny</button>
@@ -544,6 +550,48 @@ function sbCard(S) {
     ${ex ? `<p class="mini" style="margin:10px 0 0">Model spodziewa się: ${ex.gole} goli${ex.rozne ? `, ${ex.rozne} rożnych` : ""}${ex.kartki ? `, ${ex.kartki} kartek` : ""}.</p>` : ""}
     ${top.length ? `<h3>Inne mocne zdarzenia (kursy na teraz)</h3>${top.slice(0, 6).map(tr).join("")}` : ""}
     <p class="mini" style="margin:10px 0 0">„Buk.” to szansa wynikająca z kursu po odjęciu marży, „model” to ocena aplikacji. Bukmacher zwykle ocenia trafniej niż model, więc to analiza, a nie pewniak ani porada do gry. 18+. Hazard może uzależniać.</p></div>`;
+}
+// ---------- analizy meczów (artykuły AI) ----------
+let artOpen = null;
+const artHtml = (t) => esc(t).split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean).map((b) => /^##\s+/.test(b) ? `<h3>${b.replace(/^##\s+/, "").replace(/\*\*/g, "")}</h3>` : `<p>${b.replace(/\n/g, " ").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")}</p>`).join("")
+  .replace(/<p>(<h3>.*?<\/h3>)/g, "$1");
+const artWhen = (k) => new Date(k).toLocaleString("pl-PL", { weekday: "short", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+const artMin = (w) => Math.max(1, Math.round((w || 0) / 200));
+async function artShare(a) {
+  const url = `${location.origin}${location.pathname}?v=an&a=${a.id}&c=${COMP}`, text = `${a.title} – zapowiedź ${a.home} – ${a.away}`;
+  try { if (navigator.share) { await navigator.share({ title: a.title, text, url }); return; } } catch { return; }
+  try { await navigator.clipboard.writeText(`${text}\n${url}`); toast("Skopiowano link do analizy"); } catch { prompt("Skopiuj link:", url); }
+}
+function toast(t) { const d = document.createElement("div"); d.textContent = t; d.style.cssText = "position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--acc);color:var(--ink);padding:10px 16px;border-radius:10px;font-weight:700;z-index:99"; document.body.append(d); setTimeout(() => d.remove(), 2200); }
+async function showArticles() {
+  if (artOpen) return showArticle(artOpen);
+  loading("Ładuję analizy…");
+  let d; try { d = await api("/api/articles"); } catch (e) { fail(e); return; }
+  if (view !== "an" || artOpen) return;
+  const list = d.articles.map((a) => `<div class="card art-card" data-a="${a.id}"><div class="art-meta">${tn(a.home, 16)}<span>–</span>${tn(a.away, 16)}</div>
+      <h3>${esc(a.title)}</h3>${a.lead ? `<p class="lead">${esc(a.lead)}</p>` : ""}
+      <div class="art-meta" style="margin-top:10px"><span>${a.round ? esc(/^\d+$/.test(String(a.round)) ? a.round + ". kolejka" : String(a.round)) + " · " : ""}${artWhen(a.kickoff)}</span><span>· ${artMin(a.words)} min czytania</span>${a.result ? `<span class="res">wynik ${a.result[0]}:${a.result[1]}</span>` : ""}</div></div>`).join("");
+  const pend = d.pending.length ? `<div class="card"><p class="mini" style="margin:0">${d.ai ? (d.writing ? "Piszę" : "W kolejce") : "Brak klucza AI dla"}: ${d.pending.map((p) => `${esc(p.home)} – ${esc(p.away)}`).join(", ")}. Jeden artykuł powstaje około minuty${d.error ? ` (ostatni błąd: ${esc(d.error)})` : ""}.</p></div>` : "";
+  app.innerHTML = `<div class="card"><h3 style="margin-top:0">Analizy kolejki</h3><p class="mini" style="margin:0">Przed każdą kolejką AI wybiera 2–3 najciekawsze mecze (wyrównane szanse, mocne kadry, góra tabeli) i pisze do nich zapowiedzi na podstawie danych aplikacji: tabeli, formy, stylu gry, kadr, strzelców i absencji.</p></div>
+    ${pend}${list || (pend ? "" : `<p class="mini">Na razie brak analiz: pojawią się przed najbliższą kolejką.</p>`)}`;
+  applyCrests();
+  app.querySelectorAll(".art-card").forEach((el) => el.onclick = () => { artOpen = el.dataset.a; showArticle(artOpen); window.scrollTo(0, 0); });
+  if (d.pending.length && d.ai) timer = setTimeout(() => view === "an" && !artOpen && !document.hidden && showArticles(), 20000);
+}
+async function showArticle(id) {
+  loading("Ładuję analizę…");
+  let a; try { a = await api(`/api/articles?id=${encodeURIComponent(id)}`); } catch (e) { artOpen = null; fail(e); return; }
+  if (view !== "an") return;
+  app.innerHTML = `<button class="btn back" id="artBack">‹ Wszystkie analizy</button><article class="card art">
+    <div class="art-meta">${tn(a.home, 18)}<span>–</span>${tn(a.away, 18)}<span>· ${artWhen(a.kickoff)}</span></div>
+    <h1>${esc(a.title)}</h1>${a.lead ? `<p class="lead">${esc(a.lead)}</p>` : ""}
+    <p class="art-meta" style="margin:10px 0 18px">${artMin(a.words)} min czytania · tekst AI na podstawie danych aplikacji${a.result ? ` · <span class="res">wynik ${a.result[0]}:${a.result[1]}</span>` : ""}</p>
+    <div class="body">${artHtml(a.body)}</div>
+    <div class="art-acts"><button class="gm-btn" id="artShare">Udostępnij</button><button class="gm-btn ghost" id="artMatch">Szczegóły meczu</button></div></article>`;
+  applyCrests();
+  $("#artBack").onclick = () => { artOpen = null; history.replaceState(null, "", location.pathname); showArticles(); };
+  $("#artShare").onclick = () => artShare(a);
+  $("#artMatch").onclick = () => openMatch(a.matchId);
 }
 // ---------- gra: tajemniczy zawodnik ----------
 const GPOS = { GK: "BR", CB: "ŚO", LB: "LO", RB: "PO", DM: "ŚPD", CM: "ŚP", AM: "ŚPO", LM: "LP", RM: "PP", LW: "LS", RW: "PS", SS: "CN", CF: "N" };
@@ -1084,7 +1132,7 @@ function go(v) {
   const nba = v === "nba"; $("#cname").textContent = nba ? "NBA" : COMPS[COMP].name; $("#cs").style.display = nba ? "none" : "";
   $(".ttl p").textContent = nba ? "Model, kursy i test wsteczny" : "Jak grają drużyny: styl, mocne i słabe strony";
   window.scrollTo({ top: 0 });
-  ({ live: showLive, round: showRound, fc: showForecasts, table: showTable, teams: showTeams, cmp: showCompare, nba: showNba, game: showGame }[v] || showTable)();
+  ({ live: showLive, round: showRound, fc: showForecasts, table: showTable, teams: showTeams, cmp: showCompare, nba: showNba, game: showGame, an: showArticles }[v] || showTable)();
 }
 document.querySelectorAll("nav button").forEach((b) => b.onclick = () => go(b.dataset.v));
 document.querySelectorAll("#cs button").forEach((b) => b.onclick = () => { if (b.dataset.c !== COMP) setComp(b.dataset.c); });
@@ -1094,7 +1142,8 @@ $("#gbtn").onclick = () => go("game");
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 loadCrests().finally(() => {
   const v = new URLSearchParams(location.search).get("v");
-  if (v === "tips") { tabMode = "tips"; go("table"); } else go(v === "fc" ? "fc" : "live");
+  const qa = new URLSearchParams(location.search).get("a"); if (v === "an" && qa) artOpen = qa;
+  if (v === "tips") { tabMode = "tips"; go("table"); } else go(v === "fc" ? "fc" : v === "an" ? "an" : "live");
 });
 </script>
 </body>

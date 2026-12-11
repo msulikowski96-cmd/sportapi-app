@@ -144,6 +144,25 @@
   .tr .tt2 { display:flex; align-items:center; gap:7px; grid-column:1; } .tr .tv { grid-column:2; grid-row:1 / 3; text-align:right; align-self:center; font-size:12px; color:var(--mut); }
   .tr .tv b { font-size:20px; font-weight:800; font-stretch:72%; color:var(--txt); } .tr .tv .ok { color:var(--acc); } .tr .tv .no { color:var(--red); } .tr:hover .tt2 span { color:var(--acc); }
   .sbtn { position:absolute; right:18px; top:18px; z-index:2; width:44px; height:44px; border-radius:50%; background:var(--bg2); border:2px solid rgba(238,243,234,.24); color:var(--txt); display:grid; place-items:center; cursor:pointer; transition:background-color .4s; }
+  .gbtn { right:70px; } body.game .cs { display:none; }
+  .gm-top { display:flex; align-items:center; gap:14px; } .gm-ring { width:58px; height:58px; flex:none; border-radius:50%; display:grid; place-items:center; font:800 22px/1 var(--fd, inherit); color:var(--txt);
+    background:conic-gradient(var(--acc) calc(var(--p) * 1%), rgba(238,243,234,.14) 0); position:relative; } .gm-ring::after { content:""; position:absolute; inset:5px; border-radius:50%; background:var(--bg2); } .gm-ring b { position:relative; z-index:1; }
+  .gm-modes { display:flex; gap:6px; margin-left:auto; } .gm-modes button { font:600 13px/1 inherit; padding:8px 12px; border-radius:20px; border:1.5px solid var(--line); background:none; color:var(--mut); cursor:pointer; }
+  .gm-modes button.on { background:var(--acc); color:var(--ink); border-color:var(--acc); }
+  .gm-heads, .gm-row .tl { display:grid; grid-template-columns:repeat(6,1fr); gap:5px; } .gm-heads { margin:14px 0 4px; } .gm-heads span { font-size:10.5px; color:var(--mut); text-align:center; }
+  .gm-row { margin:10px 0 0; } .gm-row .gnm { font-size:13.5px; font-weight:700; margin:0 0 5px; display:flex; align-items:center; gap:6px; } .gm-row .gnm small { color:var(--mut); font-weight:500; }
+  .tile { aspect-ratio:1; border-radius:9px; display:grid; place-items:center; text-align:center; font-weight:800; font-size:15px; line-height:1.05; background:#071c14; box-shadow:inset 0 0 0 2px rgba(238,243,234,.12); overflow:hidden; padding:2px; }
+  .tile.g { background:#1f5a33; box-shadow:inset 0 0 0 2.5px #4fd46b; color:#8ff0a3; } .tile.y { background:#4a4210; box-shadow:inset 0 0 0 2.5px #e3c21a; color:#ffe14a; } .tile.q { background:rgba(238,243,234,.05); box-shadow:inset 0 0 0 2px rgba(238,243,234,.1); color:var(--mut); }
+  .tile .mv { font-size:13px; } .tile .mv small { font-size:9px; } .tile .fl { width:62%; aspect-ratio:1; border-radius:50%; object-fit:cover; } .tile small { display:block; font-size:10px; font-weight:600; opacity:.85; } .tile .bd { margin:auto; }
+  .tile.pop { animation:tpop .35s ease both; } @keyframes tpop { from { transform:rotateX(90deg); } to { transform:none; } } @media (prefers-reduced-motion:reduce) { .tile.pop { animation:none; } }
+  .gm-in { position:relative; margin:14px 0 0; } .gm-in input { width:100%; box-sizing:border-box; padding:13px 14px; border-radius:10px; border:2px solid var(--line); background:var(--bg2); color:var(--txt); font:16px inherit; }
+  .gm-in input:focus { outline:none; border-color:var(--acc); } .gm-sug { position:absolute; left:0; right:0; top:100%; z-index:5; background:var(--bg2); border:1px solid var(--line); border-radius:10px; margin-top:4px; overflow:hidden; }
+  .gm-sug button { display:flex; width:100%; align-items:center; gap:8px; padding:10px 12px; background:none; border:0; border-bottom:1px solid var(--line); color:var(--txt); font:14px inherit; text-align:left; cursor:pointer; }
+  .gm-sug button:hover, .gm-sug button:focus { background:var(--s2); outline:none; } .gm-sug small { color:var(--mut); margin-left:auto; }
+  .gm-hint { margin:12px 0 0; display:flex; gap:8px; flex-wrap:wrap; } .gm-hint button { font:600 13px inherit; padding:9px 12px; border-radius:8px; border:1.5px dashed var(--acc); background:none; color:var(--acc); cursor:pointer; }
+  .gm-hint button:disabled { opacity:.4; cursor:default; border-style:solid; border-color:var(--line); color:var(--mut); }
+  .gm-end { display:flex; gap:14px; align-items:center; } .gm-end img { width:72px; height:72px; border-radius:50%; object-fit:cover; background:var(--s2); }
+  .gm-btn { font:700 14px inherit; padding:12px 16px; border-radius:10px; border:0; background:var(--acc); color:var(--ink); cursor:pointer; margin:12px 8px 0 0; } .gm-btn.ghost { background:none; color:var(--txt); box-shadow:inset 0 0 0 1.5px var(--line); }
   .sbtn:hover { border-color:var(--acc); } .sbtn svg, .sin svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
   header .ttl { padding-right:56px; }
   .srch { position:fixed; inset:0; z-index:60; background:var(--bg2); overflow:auto; animation:fade .15s ease-out; }
@@ -157,7 +176,7 @@
 </style>
 </head>
 <body>
-<header><button class="sbtn" id="sbtn" aria-label="Szukaj klubu lub zawodnika"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button><div class="ttl"><h1 id="cname">Ekstraklasa</h1><p>Jak grają drużyny: styl, mocne i słabe strony</p></div><div class="cs" id="cs"><button data-c="PL1">Ekstraklasa</button><button data-c="CL"><span class="f">Liga Mistrzów</span><span class="s">LM</span></button><button data-c="EL"><span class="f">Liga Europy</span><span class="s">LE</span></button><button data-c="UCOL"><span class="f">Liga Konferencji</span><span class="s">LKE</span></button></div></header>
+<header><button class="sbtn gbtn" id="gbtn" aria-label="Gra: tajemniczy zawodnik"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M9.6 9.6a2.4 2.4 0 1 1 3.4 2.2c-.7.3-1 .8-1 1.5v.4M12 16.6v.01"/></svg></button><button class="sbtn" id="sbtn" aria-label="Szukaj klubu lub zawodnika"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button><div class="ttl"><h1 id="cname">Ekstraklasa</h1><p>Jak grają drużyny: styl, mocne i słabe strony</p></div><div class="cs" id="cs"><button data-c="PL1">Ekstraklasa</button><button data-c="CL"><span class="f">Liga Mistrzów</span><span class="s">LM</span></button><button data-c="EL"><span class="f">Liga Europy</span><span class="s">LE</span></button><button data-c="UCOL"><span class="f">Liga Konferencji</span><span class="s">LKE</span></button></div></header>
 <nav id="nav">
   <button data-v="live" class="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4"/></svg>Na żywo</button>
   <button data-v="round"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Mecze</button>
@@ -524,6 +543,96 @@ function sbCard(S) {
     ${ex ? `<p class="mini" style="margin:10px 0 0">Model spodziewa się: ${ex.gole} goli${ex.rozne ? `, ${ex.rozne} rożnych` : ""}${ex.kartki ? `, ${ex.kartki} kartek` : ""}.</p>` : ""}
     ${top.length ? `<h3>Inne mocne zdarzenia (kursy na teraz)</h3>${top.slice(0, 6).map(tr).join("")}` : ""}
     <p class="mini" style="margin:10px 0 0">„Buk.” to szansa wynikająca z kursu po odjęciu marży, „model” to ocena aplikacji. Bukmacher zwykle ocenia trafniej niż model, więc to analiza, a nie pewniak ani porada do gry. 18+. Hazard może uzależniać.</p></div>`;
+}
+// ---------- gra: tajemniczy zawodnik ----------
+const GPOS = { GK: "BR", CB: "ŚO", LB: "LO", RB: "PO", DM: "ŚPD", CM: "ŚP", AM: "ŚPO", LM: "LP", RM: "PP", LW: "LS", RW: "PS", SS: "CN", CF: "N" };
+const GCAT = ["Narodowość", "Klub", "Pozycja", "Wiek", "Numer", "Wartość"], GMAX = 8;
+let GD = null, GS = null;
+const gNorm = (x) => String(x || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ł/g, "l").replace(/Ł/g, "L").toLowerCase();
+const gDay = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Warsaw" });
+const gHash = (t) => { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+const gStore = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const gFlag = (id) => id ? `<img class="fl" src="https://tmssl.akamaized.net/images/flagge/head/${id}.png" alt="" referrerpolicy="no-referrer" loading="lazy">` : "?";
+const gMv = (v, ar = "") => v == null ? "–" : `<span class="mv">${v >= 1e6 ? (Math.round(v / 1e5) / 10).toString().replace(".", ",") : Math.round(v / 1e3)}${ar}<small>${v >= 1e6 ? "mln €" : "tys. €"}</small></span>`;
+function gPool() { const P = GD.players.filter((p) => p.mv).sort((a, b) => b.mv - a.mv); return P.slice(0, Math.max(40, Math.round(P.length * 0.45))); }
+function gCompare(p, t) { // kolor i strzałka dla każdej kategorii
+  const arrow = (a, b) => (b > a ? "↑" : b < a ? "↓" : ""), near = (a, b, d) => a != null && b != null && Math.abs(a - b) <= d;
+  const shared = [p.nat, p.nat2].filter(Boolean).some((x) => x === t.nat || x === t.nat2);
+  const r = t.mv && p.mv ? p.mv / t.mv : null;
+  return [
+    { c: shared ? "g" : "n", h: gFlag(p.nat) },
+    { c: p.clubId === t.clubId ? "g" : "n", h: badge(p.club, 34) },
+    { c: p.pos && p.pos === t.pos ? "g" : p.grp === t.grp ? "y" : "n", h: GPOS[p.pos] || p.grp },
+    { c: p.age === t.age ? "g" : near(p.age, t.age, 2) ? "y" : "n", h: `${p.age}${arrow(p.age, t.age)}` },
+    { c: p.num != null && p.num === t.num ? "g" : near(p.num, t.num, 2) ? "y" : "n", h: p.num == null ? "–" : `${p.num}${t.num == null ? "" : arrow(p.num, t.num)}` },
+    { c: r && r >= 0.8 && r <= 1.25 ? "g" : r && r >= 0.5 && r <= 2 ? "y" : "n", h: gMv(p.mv, r && !(r >= 0.8 && r <= 1.25) ? (t.mv > p.mv ? "↑" : "↓") : "") },
+  ];
+}
+function gReveal(t, k) { return [gFlag(t.nat), badge(t.club, 34), GPOS[t.pos] || t.grp, t.age, t.num ?? "–", gMv(t.mv)][k]; }
+function gNew(mode) {
+  const pool = gPool(), key = `mz:${COMP}:${gDay()}`;
+  if (mode === "daily") { const t = pool[gHash(gDay() + COMP) % pool.length], saved = gStore.get(key);
+    GS = { mode, key, t, guesses: saved?.t === t.id ? saved.g : [], hints: saved?.t === t.id ? saved.h : [], done: false }; }
+  else GS = { mode, t: pool[Math.floor(Math.random() * pool.length)], guesses: [], hints: [], done: false };
+  const byId = new Map(GD.players.map((p) => [p.id, p]));
+  GS.won = GS.guesses.includes(GS.t.id); GS.done = GS.won || GS.guesses.length >= GMAX; GS.byId = byId;
+}
+function gSave() { if (GS.mode === "daily") gStore.set(GS.key, { t: GS.t.id, g: GS.guesses, h: GS.hints }); }
+function gFinish() {
+  if (GS.mode !== "daily" || GS.counted) return; GS.counted = true;
+  const st = gStore.get("mz:stats:" + COMP) || { played: 0, won: 0, streak: 0, best: 0, last: null };
+  if (st.last === gDay()) return;
+  st.played++; st.last = gDay(); if (GS.won) { st.won++; st.streak++; st.best = Math.max(st.best, st.streak); } else st.streak = 0;
+  gStore.set("mz:stats:" + COMP, st);
+}
+function gRender() {
+  const t = GS.t, left = GMAX - GS.guesses.length, known = new Set(GS.hints);
+  GS.guesses.forEach((id) => gCompare(GS.byId.get(id), t).forEach((x, k) => x.c === "g" && known.add(k)));
+  const rows = GS.guesses.slice().reverse().map((id, i) => { const p = GS.byId.get(id), cells = gCompare(p, t), fresh = i === 0 && GS.justGuessed;
+    return `<div class="gm-row"><div class="gnm">${esc(p.name)} <small>${esc(p.club)}</small></div><div class="tl">${cells.map((x, k) => `<div class="tile ${x.c}${fresh ? " pop" : ""}" style="animation-delay:${k * 70}ms">${x.h}</div>`).join("")}</div></div>`; }).join("");
+  const mystery = `<div class="gm-row"><div class="gnm">${GS.done ? esc(t.name) : "?"}</div><div class="tl">${GCAT.map((_, k) => known.has(k) || GS.done ? `<div class="tile ${known.has(k) ? "g" : "q"}">${gReveal(t, k)}</div>` : `<div class="tile q">?</div>`).join("")}</div></div>`;
+  const st = gStore.get("mz:stats:" + COMP);
+  const score = Math.max(0, 1000 - 100 * (GS.guesses.length - 1) - 150 * GS.hints.length);
+  const end = GS.done ? `<div class="card"><div class="gm-end">${t.img ? `<img src="${esc(t.img)}" alt="" referrerpolicy="no-referrer">` : ""}<div><h3 style="margin:0">${GS.won ? "Brawo!" : "Tym razem nie"}</h3>
+      <p style="margin:4px 0 0">${esc(t.name)}, ${esc(t.club)}, ${esc(GPOS[t.pos] || t.grp)}, ${t.age} lat</p>
+      <p class="mini" style="margin:4px 0 0">${GS.won ? `Zgadnięte w ${GS.guesses.length}. próbie${GS.hints.length ? `, ${GS.hints.length} podpowiedzi` : ""}. Wynik: ${score} pkt.` : "Skończyły się próby."}${GS.mode === "daily" && st ? ` Seria: ${st.streak} (najlepsza ${st.best}), wygrane ${st.won}/${st.played}.` : ""}</p></div></div>
+      <button class="gm-btn" id="gmNext">${GS.mode === "daily" ? "Zagraj w trybie losowym" : "Kolejny zawodnik"}</button>${GS.mode === "daily" ? "" : `<button class="gm-btn ghost" id="gmDaily">Zagadka dnia</button>`}</div>` : "";
+  const hintBtns = !GS.done ? `<div class="gm-hint">${[4, 7].map((n, i) => `<button data-h="${i}" ${GS.guesses.length < n || GS.hints.length > i ? "disabled" : ""}>${GS.hints.length > i ? "Podpowiedź użyta" : GS.guesses.length < n ? `Podpowiedź po ${n}. próbie` : "Odkryj kategorię (−150 pkt)"}</button>`).join("")}</div>` : "";
+  app.innerHTML = `<div class="card"><div class="gm-top"><div class="gm-ring" style="--p:${(left / GMAX) * 100}"><b>${GS.done ? (GS.won ? "✓" : "✗") : left}</b></div>
+      <div><h3 style="margin:0">Tajemniczy zawodnik</h3><p class="mini" style="margin:3px 0 0">${GS.done ? "Koniec gry" : `Zostało ${left} ${left === 1 ? "próba" : left < 5 ? "próby" : "prób"}`} · ${esc(COMPS[COMP].name)}</p></div>
+      <div class="gm-modes"><button data-m="daily" class="${GS.mode === "daily" ? "on" : ""}">Dnia</button><button data-m="free" class="${GS.mode === "free" ? "on" : ""}">Losowy</button></div></div>
+      <div class="gm-heads">${GCAT.map((c) => `<span>${c}</span>`).join("")}</div>${mystery}
+      ${GS.done ? "" : `<div class="gm-in"><input id="gmQ" placeholder="Wpisz nazwisko zawodnika…" autocomplete="off" aria-label="Zgadnij zawodnika"><div class="gm-sug" id="gmS" hidden></div></div>`}${hintBtns}</div>
+    ${end}${rows ? `<div class="card">${rows}</div>` : ""}
+    <details class="card"><summary style="cursor:pointer;font-weight:700">Jak grać</summary><ul class="mini" style="margin:10px 0 0;padding-left:18px;line-height:1.5">
+      <li>Wpisz dowolnego zawodnika z kadr ${esc(COMPS[COMP].name)}, a zobaczysz jego narodowość, klub, pozycję, wiek, numer i wartość rynkową.</li>
+      <li>Zielone pole to pełna zgodność. Żółte to blisko: pozycja z tej samej formacji, wiek lub numer różny o najwyżej 2, wartość najwyżej 2 razy inna.</li>
+      <li>Strzałka pokazuje kierunek: 24↑ znaczy, że szukany jest starszy.</li>
+      <li>Masz ${GMAX} prób. Po 4. i 7. próbie możesz odkryć jedną nieznaną kategorię, ale obniża to wynik.</li>
+      <li>Zagadka dnia jest jedna na dobę (dla każdych rozgrywek osobno), tryb losowy jest bez limitu.</li></ul></details>`;
+  GS.justGuessed = false;
+  app.querySelectorAll(".gm-modes button").forEach((b) => b.onclick = () => { gNew(b.dataset.m); gRender(); });
+  app.querySelectorAll(".gm-hint button").forEach((b) => b.onclick = () => {
+    const hidden = [0, 1, 2, 3, 4, 5].filter((k) => !known.has(k)); if (!hidden.length) return;
+    GS.hints.push(hidden[Math.floor(Math.random() * hidden.length)]); gSave(); gRender(); });
+  const nx = $("#gmNext"); if (nx) nx.onclick = () => { gNew("free"); gRender(); };
+  const dl = $("#gmDaily"); if (dl) dl.onclick = () => { gNew("daily"); gRender(); };
+  applyCrests();
+  const q = $("#gmQ"), sg = $("#gmS"); if (!q) return;
+  const pick = (id) => { if (GS.guesses.includes(id)) return; GS.guesses.push(id); GS.won = id === GS.t.id; GS.done = GS.won || GS.guesses.length >= GMAX; GS.justGuessed = true; gSave(); if (GS.done) gFinish(); gRender(); if (!GS.done) $("#gmQ")?.focus(); };
+  const show = () => { const v = gNorm(q.value.trim()); if (v.length < 2) { sg.hidden = true; return; }
+    const hits = GD.players.filter((p) => !GS.guesses.includes(p.id) && gNorm(p.name).split(/[\s-]+/).some((w) => w.startsWith(v)) || gNorm(p.name).startsWith(v)).filter((p) => !GS.guesses.includes(p.id)).slice(0, 8);
+    sg.innerHTML = hits.length ? hits.map((p) => `<button data-id="${p.id}">${badge(p.club, 20)}${esc(p.name)}<small>${esc(GPOS[p.pos] || p.grp)}</small></button>`).join("") : `<p class="mini" style="margin:0;padding:10px 12px">Brak zawodnika o takim nazwisku</p>`;
+    sg.hidden = false; applyCrests(); sg.querySelectorAll("button").forEach((b) => b.onclick = () => pick(b.dataset.id)); };
+  q.oninput = show;
+  q.onkeydown = (e) => { if (e.key === "Enter") { const b = sg.querySelector("button"); if (b && !sg.hidden) pick(b.dataset.id); } else if (e.key === "ArrowDown") { sg.querySelector("button")?.focus(); e.preventDefault(); } };
+}
+async function showGame() {
+  loading("Ładuję zawodników…");
+  try { if (!GD || GD.comp !== COMP) GD = await api("/api/game"); } catch (e) { fail(e); return; }
+  if (view !== "game") return;
+  if (!GS || GS.compKey !== COMP) { gNew("daily"); GS.compKey = COMP; }
+  gRender();
 }
 async function showNba() {
   app.innerHTML = `<p class="mut">Ładuję NBA…</p>`;
@@ -974,12 +1083,13 @@ function go(v) {
   const nba = v === "nba"; $("#cname").textContent = nba ? "NBA" : COMPS[COMP].name; $("#cs").style.display = nba ? "none" : "";
   $(".ttl p").textContent = nba ? "Model, kursy i test wsteczny" : "Jak grają drużyny: styl, mocne i słabe strony";
   window.scrollTo({ top: 0 });
-  ({ live: showLive, round: showRound, fc: showForecasts, table: showTable, teams: showTeams, cmp: showCompare, nba: showNba }[v] || showTable)();
+  ({ live: showLive, round: showRound, fc: showForecasts, table: showTable, teams: showTeams, cmp: showCompare, nba: showNba, game: showGame }[v] || showTable)();
 }
 document.querySelectorAll("nav button").forEach((b) => b.onclick = () => go(b.dataset.v));
 document.querySelectorAll("#cs button").forEach((b) => b.onclick = () => { if (b.dataset.c !== COMP) setComp(b.dataset.c); });
 setComp(COMP, false);
 $("#sbtn").onclick = openSearch;
+$("#gbtn").onclick = () => go("game");
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 loadCrests().finally(() => {
   const v = new URLSearchParams(location.search).get("v");

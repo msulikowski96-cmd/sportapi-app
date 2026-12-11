@@ -555,6 +555,30 @@ async function valuesRoute() { // wszyscy zawodnicy drużyn z bieżących rozgry
   return st.VALp;
 }
 
+async function gameRoute() { // gra „Tajemniczy zawodnik”: zawodnicy z obecnych kadr drużyn bieżących rozgrywek
+  const st = CS();
+  if (st.GAME && Date.now() - st.GAME.at < 6 * HOUR) return st.GAME.data;
+  if (st.GAMEp) return st.GAMEp;
+  st.GAMEp = (async () => {
+    const season = await tmSeason(), table = await tmTable(season);
+    const clubs = table.map((r) => ({ id: r.team.id.replace("tm-", ""), name: r.team.name }));
+    const squads = await pool(clubs, 6, (c) => tmCall(`/club/${c.id}/squad`, 12 * HOUR).catch(() => null));
+    const members = clubs.flatMap((c, i) => (squads[i]?.squad || []).filter((m) => m.type === "current" || !m.type).map((m) => ({ pid: String(m.playerId), num: m.shirtNumber ?? null, club: c })));
+    const ents = await tmEntities("/players", members.map((m) => m.pid));
+    const GRP = { GOALKEEPER: "BR", DEFENDER: "OBR", MIDFIELDER: "POM", ATTACK: "NAP", FORWARD: "NAP" };
+    const players = members.map(({ pid, num, club }) => {
+      const e = ents[pid]; if (!e?.name) return null;
+      const a = e.attributes || {}, mv = e.marketValueDetails?.current, nat = e.nationalityDetails?.nationalities || {};
+      return { id: pid, name: e.name, club: club.name, clubId: club.id, nat: nat.nationalityId ?? null, nat2: nat.secondNationalityId ?? null,
+        grp: GRP[a.positionGroup] || null, pos: a.position?.shortName || null, age: e.lifeDates?.age ?? null, num, mv: mv?.value ?? mv?.amount ?? null, img: e.portraitUrl || null };
+    }).filter((p) => p && p.grp && p.age && p.nat);
+    const data = { comp: comp(), clubs: clubs.length, players };
+    st.GAME = { at: Date.now(), data };
+    return data;
+  })().finally(() => { st.GAMEp = null; });
+  return st.GAMEp;
+}
+
 const teamMemo = new Map();
 function tmTeam(clubId, season) {
   const tk = comp() + ":" + clubId, hit = teamMemo.get(tk);
@@ -2490,6 +2514,7 @@ async function route(p, qs = new URLSearchParams()) {
   if (p === "/api/forecasts") return { status: 200, data: await forecastsRoute() };
   if ((m = p.match(/^\/api\/tip\/tm-(\d+)$/))) return { status: 200, data: await tipRoute(m[1]) };
   if (p === "/api/search") return { status: 200, data: searchRoute(qs.get("q") || "") };
+  if (p === "/api/game") return { status: 200, data: await gameRoute() };
   if (p === "/api/values") return { status: 200, data: await valuesRoute() };
   if ((m = p.match(/^\/api\/player-ai\/(\d+)$/))) return { status: 200, data: await playerAi(m[1]) };
   return { status: 404, data: { error: "Nieznany endpoint" } };

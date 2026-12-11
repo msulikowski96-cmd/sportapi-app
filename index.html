@@ -6,119 +6,191 @@
 <title>Jak grają drużyny – Ekstraklasa i Liga Mistrzów</title>
 <meta name="description" content="Wyniki na żywo, tabela i profile gry drużyn Ekstraklasy i Ligi Mistrzów: styl, mocne i słabe strony.">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#0b0f14">
+<meta name="theme-color" content="#0a2c1f">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#0b0f14; --s1:#121920; --s2:#19222c; --line:#232f3d; --txt:#e8eef5; --mut:#8a9ab0; --acc:#34d399; --acc2:#fbbf24; --red:#f87171; --blue:#60a5fa;
-    --head:"Barlow Condensed","Arial Narrow",system-ui,sans-serif; --body:Inter,system-ui,-apple-system,"Segoe UI",sans-serif; }
+  /* Tablica taktyczna na murawie: kreda, żółty marker, niebieski magnes. Jedna rodzina (Archivo), szerokość jako środek wyrazu. */
+  :root { --bg:#0f3a2a; --bg2:#0a2c1f; --stripe:#11402f; --s1:rgba(238,243,234,.045); --s2:rgba(238,243,234,.085); --line:rgba(238,243,234,.14); --chalk:rgba(238,243,234,.16);
+    --txt:#eef3ea; --mut:#a8c4b3; --acc:#ffd84a; --acc2:#ffa45c; --red:#ff7b6b; --blue:#8cb8ff; --ink:#221c00;
+    --f:"Archivo",system-ui,-apple-system,"Segoe UI",sans-serif; --head:var(--f); --body:var(--f); }
+  body[data-c=CL] { --bg:#16203f; --bg2:#101830; --stripe:#192445; }
+  body[data-c=EL] { --bg:#33240f; --bg2:#271b0a; --stripe:#3a2912; }
+  body[data-c=UCOL] { --bg:#0e3536; --bg2:#0a2a2b; --stripe:#113b3c; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html { scroll-behavior:smooth; }
-  body { margin:0; font-family:var(--body); font-size:15px; line-height:1.45; background:var(--bg); color:var(--txt);
-    background-image:radial-gradient(900px 400px at 50% -120px, rgba(52,211,153,.10), transparent); background-repeat:no-repeat; padding-bottom:calc(76px + env(safe-area-inset-bottom)); }
-  h1,h2,h3,.num { font-family:var(--head); font-weight:600; letter-spacing:.01em; }
-  header { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:16px 18px 6px; max-width:880px; margin:0 auto; }
-  .logo { width:34px; height:34px; border-radius:10px; background:linear-gradient(135deg,#34d399,#0f766e); display:grid; place-items:center; font-size:19px; }
-  header h1 { margin:0; font-size:26px; line-height:1; text-transform:uppercase; } header h1 small { display:block; font-family:var(--body); font-size:11px; font-weight:500; color:var(--mut); text-transform:none; letter-spacing:.02em; margin-top:3px; }
-  main { max-width:880px; margin:0 auto; padding:10px 16px 24px; }
-  nav { position:fixed; left:0; right:0; bottom:0; z-index:20; background:rgba(11,15,20,.92); backdrop-filter:blur(14px); border-top:1px solid var(--line); display:flex; justify-content:space-around; padding:6px 6px calc(6px + env(safe-area-inset-bottom)); }
-  nav button { flex:1; max-width:120px; background:none; border:0; color:var(--mut); font:500 11px var(--body); display:flex; flex-direction:column; align-items:center; gap:3px; padding:6px 2px; cursor:pointer; border-radius:12px; }
+  @media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } *, *::before { animation:none !important; transition:none !important; } }
+  body { margin:0; font-family:var(--f); font-size:15px; line-height:1.5; color:var(--txt); background-color:var(--bg);
+    background-image:repeating-linear-gradient(180deg, var(--bg) 0 140px, var(--stripe) 140px 280px); transition:background-color .4s;
+    padding-bottom:calc(76px + env(safe-area-inset-bottom)); }
+  :focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
+  h1,h2,h3,.num { font-family:var(--f); }
+  header { position:relative; overflow:hidden; display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px 18px; padding:26px 18px 16px; max-width:880px; margin:0 auto; }
+  header::before { content:""; position:absolute; width:300px; height:300px; right:-110px; top:-150px; border:2px solid rgba(238,243,234,.24); border-radius:50%; pointer-events:none; }
+  header::after { content:""; position:absolute; right:39px; top:0; bottom:0; width:2px; background:rgba(238,243,234,.24); pointer-events:none; }
+  header .ttl { position:relative; z-index:1; }
+  header h1 { margin:0; font-size:clamp(32px, 8.5vw, 46px); font-weight:800; font-stretch:125%; letter-spacing:-.015em; line-height:.95; }
+  header p { margin:7px 0 0; font-size:13.5px; color:var(--mut); }
+  main { max-width:880px; margin:0 auto; padding:6px 16px 28px; }
+  nav { position:fixed; left:0; right:0; bottom:0; z-index:20; background:var(--bg2); border-top:2px solid var(--chalk); display:flex; justify-content:space-around; padding:6px 6px calc(6px + env(safe-area-inset-bottom)); transition:background-color .4s; }
+  nav button { flex:1; min-width:0; max-width:120px; background:none; border:0; color:var(--mut); font:500 10.5px var(--f); letter-spacing:-.01em; display:flex; flex-direction:column; align-items:center; gap:3px; padding:6px 2px; cursor:pointer; border-radius:8px; }
   nav button svg { width:22px; height:22px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-  nav button.on { color:var(--acc); } nav button:active { background:var(--s1); }
-  @media (min-width:760px) { body { padding-bottom:0; } nav { position:sticky; top:0; bottom:auto; border-top:0; border-bottom:1px solid var(--line); justify-content:center; gap:6px; padding:6px; }
-    nav button { flex-direction:row; max-width:none; flex:0 0 auto; font-size:14px; padding:9px 16px; } header { padding-bottom:14px; } }
-  .mut { color:var(--mut); } .err { color:var(--red); } .mini { font-size:12px; color:var(--mut); } .ok { color:var(--acc); } .bad { color:var(--red); }
-  h2 { font-size:22px; margin:22px 0 10px; } h3 { margin:20px 0 8px; font-size:13px; color:var(--mut); text-transform:uppercase; letter-spacing:.08em; font-family:var(--body); font-weight:600; }
-  .card { background:var(--s1); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:12px; }
-  .nm { background:var(--s1); border:1px solid var(--line); border-left:3px solid var(--acc2); border-radius:10px; padding:10px 12px; margin:8px 0 12px; font-size:13px; color:var(--mut); }
-  .btn { background:var(--s2); color:var(--txt); border:1px solid var(--line); border-radius:12px; padding:10px 16px; font:500 14px var(--body); cursor:pointer; }
-  .btn:hover { border-color:var(--acc); } .btn.pri { background:var(--acc); color:#04251a; border-color:var(--acc); font-weight:600; } .btn:disabled { opacity:.45; cursor:default; }
+  nav button.on { color:var(--acc); font-weight:700; } nav button:active { background:var(--s2); }
+  @media (min-width:760px) { body { padding-bottom:0; } nav { position:sticky; top:0; bottom:auto; border-top:0; border-bottom:2px solid var(--chalk); justify-content:center; gap:4px; padding:6px; }
+    nav button { flex-direction:row; max-width:none; flex:0 0 auto; font-size:14px; padding:9px 16px; } }
+  .mut { color:var(--mut); } .err { color:var(--red); } .mini { font-size:12.5px; color:var(--mut); } .ok { color:var(--acc); } .bad { color:var(--red); }
+  h2 { font-size:24px; font-weight:800; font-stretch:115%; margin:22px 0 10px; line-height:1.1; }
+  h3 { margin:22px 0 8px; font-size:15.5px; font-weight:700; font-stretch:112%; color:var(--txt); }
+  .card { background:var(--s1); border:1px solid var(--line); border-radius:6px; padding:16px; margin-bottom:12px; }
+  .nm { border:1px dashed var(--line); border-left:3px solid var(--acc2); border-radius:4px; padding:10px 12px; margin:8px 0 12px; font-size:13px; color:var(--mut); }
+  .btn { background:transparent; color:var(--txt); border:1.5px solid var(--line); border-radius:99px; padding:10px 18px; font:600 14px var(--f); cursor:pointer; }
+  .btn:hover { border-color:var(--txt); } .btn.pri { background:var(--acc); color:var(--ink); border-color:var(--acc); font-weight:700; } .btn:disabled { opacity:.45; cursor:default; }
   .back { margin:4px 0 12px; display:inline-flex; gap:6px; }
-  .bd { flex:none; display:inline-grid; place-items:center; border-radius:50%; font-family:var(--head); font-weight:700; color:#fff; letter-spacing:.02em;
-    background:linear-gradient(145deg,hsl(var(--h) 55% 42%),hsl(var(--h) 60% 26%)); box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.18); }
-  .day { color:var(--mut); font-size:12px; font-weight:600; margin:18px 0 8px; text-transform:uppercase; letter-spacing:.08em; }
-  .m { display:grid; grid-template-columns:54px 1fr auto; gap:10px; align-items:center; background:var(--s1); border:1px solid var(--line); border-radius:14px; padding:11px 14px; margin-bottom:8px; cursor:pointer; transition:.15s; }
-  .m:hover { border-color:rgba(52,211,153,.5); transform:translateY(-1px); }
-  .m .tm { font-family:var(--head); font-size:17px; color:var(--mut); text-align:center; line-height:1.1; } .m .tm.live { color:var(--red); } .m .tm.live::before { content:""; display:block; width:7px; height:7px; border-radius:50%; background:var(--red); margin:0 auto 4px; animation:pulse 1.4s infinite; }
+  .bd { flex:none; display:inline-grid; place-items:center; border-radius:50%; font-weight:800; font-stretch:80%; color:#fff;
+    background:linear-gradient(145deg,hsl(var(--h) 50% 40%),hsl(var(--h) 55% 24%)); box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.2); }
+  .day { color:var(--mut); font-size:13px; font-weight:700; font-stretch:112%; margin:20px 0 8px; }
+  .m { display:grid; grid-template-columns:54px 1fr auto; gap:10px; align-items:center; background:var(--s1); border:1px solid var(--line); border-radius:6px; padding:11px 14px; margin-bottom:8px; cursor:pointer; transition:border-color .15s; }
+  .m:hover { border-color:rgba(238,243,234,.45); }
+  .m .tm { font-size:15px; font-weight:700; font-stretch:75%; color:var(--mut); text-align:center; line-height:1.15; } .m .tm.live { color:var(--red); } .m .tm.live::before { content:""; display:block; width:7px; height:7px; border-radius:50%; background:var(--red); margin:0 auto 4px; animation:pulse 1.4s infinite; }
   @keyframes pulse { 50% { opacity:.25; } }
-  .m .tt { display:flex; align-items:center; gap:9px; padding:3px 0; font-weight:500; } .m .sc { text-align:right; font-family:var(--head); font-size:21px; font-weight:700; min-width:24px; } .m .sc div { padding:3px 0; line-height:1.2; }
+  .m .tt { display:flex; align-items:center; gap:9px; padding:3px 0; font-weight:500; } .m .sc { text-align:right; font-size:23px; font-weight:800; font-stretch:70%; min-width:24px; } .m .sc div { padding:2px 0; line-height:1.2; }
   .pills { display:flex; gap:6px; overflow-x:auto; margin:6px -16px 12px; padding:0 16px; scrollbar-width:none; } .pills::-webkit-scrollbar { display:none; }
-  .pills button { background:var(--s1); color:var(--mut); border:1px solid var(--line); border-radius:99px; padding:7px 14px; font:500 13px var(--body); white-space:nowrap; cursor:pointer; }
-  .pills button.on { color:#04251a; background:var(--acc); border-color:var(--acc); font-weight:600; }
-  .bar { display:flex; align-items:center; justify-content:space-between; margin:6px 0 14px; } .bar b { font-family:var(--head); font-size:24px; }
-  .bar button { width:42px; height:42px; border-radius:12px; background:var(--s1); border:1px solid var(--line); color:var(--txt); font-size:20px; cursor:pointer; } .bar button:disabled { opacity:.3; }
-  table { width:100%; border-collapse:collapse; font-size:14px; } th { color:var(--mut); font-weight:500; font-size:11px; text-transform:uppercase; letter-spacing:.06em; text-align:center; padding:6px 3px; }
-  td { padding:10px 3px; text-align:center; border-top:1px solid var(--line); } td.t { text-align:left; font-weight:500; } th.t { text-align:left; } td.pos { color:var(--mut); width:26px; font-family:var(--head); font-size:16px; } td.pts { font-family:var(--head); font-size:18px; font-weight:700; }
+  .pills button { background:transparent; color:var(--mut); border:1.5px solid var(--line); border-radius:99px; padding:7px 14px; font:600 13px var(--f); white-space:nowrap; cursor:pointer; }
+  .pills button:hover { color:var(--txt); } .pills button.on { color:var(--ink); background:var(--acc); border-color:var(--acc); }
+  .bar { display:flex; align-items:center; justify-content:space-between; margin:6px 0 14px; } .bar b { font-size:26px; font-weight:800; font-stretch:115%; }
+  .bar button { width:44px; height:44px; border-radius:50%; background:transparent; border:1.5px solid var(--line); color:var(--txt); font-size:20px; cursor:pointer; } .bar button:disabled { opacity:.3; }
+  table { width:100%; border-collapse:collapse; font-size:14px; } th { color:var(--mut); font-weight:600; font-size:12px; text-align:center; padding:6px 3px; }
+  td { padding:10px 3px; text-align:center; border-top:1px solid var(--line); font-variant-numeric:tabular-nums; } td.t { text-align:left; font-weight:500; } th.t { text-align:left; }
+  td.pos { color:var(--mut); width:28px; font-size:16px; font-weight:700; font-stretch:75%; } td.pts { font-size:19px; font-weight:800; font-stretch:75%; }
   td .tn { display:flex; align-items:center; gap:8px; }
   tr.z1 td.pos { box-shadow:inset 3px 0 var(--acc); } tr.z2 td.pos { box-shadow:inset 3px 0 var(--blue); } tr.z3 td.pos { box-shadow:inset 3px 0 var(--acc2); } tr.zr td.pos { box-shadow:inset 3px 0 var(--red); }
   tr.click { cursor:pointer; } tr.click:hover td.t { color:var(--acc); }
-  .ld { display:grid; grid-template-columns:26px 1fr auto; gap:10px; align-items:center; padding:10px 2px; border-top:1px solid var(--line); } .ld:first-child { border-top:0; } .ld .r { font-family:var(--head); color:var(--mut); font-size:18px; } .ld b { font-family:var(--head); font-size:24px; }
-  .prog { height:6px; background:var(--line); border-radius:3px; overflow:hidden; margin:10px 0; } .prog i { display:block; height:100%; background:var(--acc); transition:width .4s; }
-  .big { display:grid; grid-template-columns:1fr auto 1fr; gap:10px; align-items:center; text-align:center; } .big .n { font-family:var(--head); font-size:21px; font-weight:600; line-height:1.15; } .big .t { display:flex; flex-direction:column; align-items:center; gap:8px; } .big .s { font-family:var(--head); font-size:44px; font-weight:700; line-height:1; }
+  .ld { display:grid; grid-template-columns:28px 1fr auto; gap:10px; align-items:center; padding:10px 2px; border-top:1px solid var(--line); } .ld:first-child { border-top:0; } .ld .r { color:var(--mut); font-size:18px; font-weight:700; font-stretch:75%; } .ld b { font-size:25px; font-weight:800; font-stretch:72%; }
+  .prog { height:6px; background:var(--s2); border-radius:3px; overflow:hidden; margin:10px 0; } .prog i { display:block; height:100%; background:var(--acc); transition:width .4s; }
+  .big { display:grid; grid-template-columns:1fr auto 1fr; gap:10px; align-items:center; text-align:center; } .big .n { font-size:18px; font-weight:800; font-stretch:100%; line-height:1.15; overflow-wrap:anywhere; hyphens:auto; } .big { grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); } .big .t { display:flex; flex-direction:column; align-items:center; gap:8px; }
+  .big .s { font-size:54px; font-weight:900; font-stretch:68%; line-height:1; font-variant-numeric:tabular-nums; }
   .sub { text-align:center; color:var(--mut); font-size:13px; margin:10px 0 4px; }
-  .inc { display:grid; grid-template-columns:1fr 46px 1fr; gap:6px; font-size:14px; padding:5px 0; border-top:1px solid var(--line); } .inc .h { text-align:right; } .inc .mn { text-align:center; color:var(--mut); font-family:var(--head); font-size:16px; }
+  .inc { display:grid; grid-template-columns:1fr 46px 1fr; gap:6px; font-size:14px; padding:5px 0; border-top:1px solid var(--line); } .inc .h { text-align:right; } .inc .mn { text-align:center; color:var(--mut); font-weight:700; font-stretch:75%; }
   .st { margin:11px 0; font-size:13px; } .st .l { display:flex; justify-content:space-between; margin-bottom:4px; } .st .b { display:flex; height:6px; background:var(--blue); border-radius:3px; overflow:hidden; } .st .b i { background:var(--acc); display:block; }
-  .lu { display:grid; grid-template-columns:1fr 1fr; gap:14px; font-size:13px; } .lu div div { padding:3px 0; } .lu .no { color:var(--mut); display:inline-block; width:24px; font-family:var(--head); }
+  .lu { display:grid; grid-template-columns:1fr 1fr; gap:14px; font-size:13px; } .lu div div { padding:3px 0; } .lu .no { color:var(--mut); display:inline-block; width:24px; font-weight:700; font-stretch:75%; }
   .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; } @media (max-width:600px) { .grid2.stack { grid-template-columns:1fr; } }
-  .chips { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0; } .chip { width:30px; height:30px; border-radius:9px; display:grid; place-items:center; font-family:var(--head); font-weight:700; font-size:16px; color:#fff; }
-  .chip.Z { background:#16a34a; } .chip.R { background:#64748b; } .chip.P { background:#dc2626; }
-  .tag { display:inline-block; font-size:12px; font-weight:500; padding:4px 10px; border-radius:99px; background:rgba(52,211,153,.12); color:var(--acc); border:1px solid rgba(52,211,153,.3); margin:0 6px 6px 0; }
-  .tag.inj { background:rgba(248,113,113,.12); color:#fca5a5; border-color:rgba(248,113,113,.3); } .tag.sus { background:rgba(251,191,36,.12); color:#fcd34d; border-color:rgba(251,191,36,.3); }
-  .hero { display:flex; gap:14px; align-items:center; } .hero h2 { margin:0; font-size:30px; line-height:1.05; }
-  .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:14px; } .kpi { background:var(--s2); border-radius:12px; padding:9px 6px; text-align:center; } .kpi b { display:block; font-family:var(--head); font-size:22px; line-height:1.1; } .kpi span { font-size:10px; color:var(--mut); text-transform:uppercase; letter-spacing:.06em; }
+  .chips { display:flex; gap:5px; flex-wrap:wrap; margin:6px 0; } .chip { width:30px; height:30px; border-radius:4px; display:grid; place-items:center; font-weight:800; font-stretch:75%; font-size:16px; }
+  .chip.Z { background:var(--acc); color:var(--ink); } .chip.R { background:transparent; color:var(--txt); box-shadow:inset 0 0 0 1.5px var(--mut); } .chip.P { background:var(--red); color:#2a0a05; }
+  .tag { display:inline-block; font-size:12.5px; font-weight:600; padding:4px 11px; border-radius:99px; color:var(--acc); border:1.5px solid rgba(255,216,74,.45); margin:0 6px 6px 0; }
+  .tag.inj { color:var(--red); border-color:rgba(255,123,107,.45); } .tag.sus { color:var(--acc2); border-color:rgba(255,164,92,.45); }
+  .hero { display:flex; gap:14px; align-items:center; } .hero h2 { margin:0; font-size:30px; line-height:1; font-stretch:120%; }
+  .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:1px; margin-top:16px; background:var(--line); border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+  .kpi { background:var(--bg); padding:10px 6px; text-align:center; transition:background-color .4s; } .kpi b { display:block; font-size:24px; font-weight:800; font-stretch:72%; line-height:1.1; } .kpi span { font-size:11.5px; color:var(--mut); }
   .sw { list-style:none; margin:0; padding:0; } .sw li { padding:9px 0 9px 26px; position:relative; font-size:14px; border-top:1px solid var(--line); } .sw li:first-child { border-top:0; } .sw li::before { position:absolute; left:2px; top:9px; font-weight:700; }
-  .sw.g li::before { content:"▲"; color:var(--acc); } .sw.w li::before { content:"▼"; color:var(--red); } .sw li small { display:block; color:var(--mut); font-size:12px; }
-  .mr { padding:8px 0; border-top:1px solid var(--line); } .mr:first-of-type { border-top:0; } .mt { display:flex; justify-content:space-between; gap:10px; font-size:14px; } .mt b { font-family:var(--head); font-size:19px; }
+  .sw.g li::before { content:"▲"; color:var(--acc); } .sw.w li::before { content:"▼"; color:var(--red); } .sw li small { display:block; color:var(--mut); font-size:12.5px; }
+  .mr { padding:8px 0; border-top:1px solid var(--line); } .mr:first-of-type { border-top:0; } .mt { display:flex; justify-content:space-between; gap:10px; font-size:14px; } .mt b { font-size:20px; font-weight:800; font-stretch:72%; }
   .mbar { height:6px; background:var(--s2); border-radius:3px; margin:5px 0 3px; overflow:hidden; } .mbar i { display:block; height:100%; border-radius:3px; background:var(--blue); } .mbar.g i { background:var(--acc); } .mbar.m i { background:var(--acc2); } .mbar.b i { background:var(--red); }
-  .ml { display:flex; justify-content:space-between; font-size:11px; color:var(--mut); }
-  .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--mut); margin-top:6px; } .legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
-  .stack1 { display:flex; height:16px; border-radius:8px; overflow:hidden; margin:8px 0; } .stack1 i { display:block; height:100%; }
+  .ml { display:flex; justify-content:space-between; font-size:11.5px; color:var(--mut); }
+  .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:12.5px; color:var(--mut); margin-top:6px; } .legend i { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; vertical-align:-1px; }
+  .stack1 { display:flex; height:16px; border-radius:3px; overflow:hidden; margin:8px 0; gap:2px; } .stack1 i { display:block; height:100%; }
   .pl { display:grid; grid-template-columns:28px 1fr auto; gap:8px; font-size:14px; padding:7px 0; border-top:1px solid var(--line); } .pl .v { color:var(--mut); font-size:13px; }
-  .ai h4 { margin:14px 0 4px; font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--acc); font-family:var(--body); } .ai p { margin:0; font-size:14.5px; } .ai ul { margin:0; padding-left:18px; font-size:14px; } .ai li { margin:3px 0; }
-  .cmp { display:grid; grid-template-columns:1fr 1.5fr 1fr; gap:8px; align-items:center; padding:8px 0; border-top:1px solid var(--line); font-size:13px; } .cmp .lab { text-align:center; color:var(--mut); font-size:12px; }
-  .cmp .v { font-family:var(--head); font-size:19px; font-weight:600; } .cmp .v.l { text-align:left; } .cmp .v.r { text-align:right; } .cmp .w { color:var(--acc); }
+  .grp { margin-top:14px; font-size:13px; font-weight:700; font-stretch:112%; color:var(--mut); }
+  .ai h4 { margin:16px 0 4px; font-size:14px; font-weight:700; font-stretch:112%; color:var(--acc); } .ai p { margin:0; font-size:14.5px; } .ai ul { margin:0; padding-left:18px; font-size:14px; } .ai li { margin:3px 0; }
+  .cmp { display:grid; grid-template-columns:1fr 1.5fr 1fr; gap:8px; align-items:center; padding:8px 0; border-top:1px solid var(--line); font-size:13px; } .cmp .lab { text-align:center; color:var(--mut); font-size:12.5px; }
+  .cmp .v { font-size:20px; font-weight:800; font-stretch:72%; } .cmp .v.l { text-align:left; } .cmp .v.r { text-align:right; } .cmp .w { color:var(--acc); }
   .cmp .bars { display:flex; height:6px; gap:3px; margin-top:4px; } .cmp .bars div { flex:1; background:var(--s2); border-radius:3px; display:flex; } .cmp .bars div:first-child { justify-content:flex-end; } .cmp .bars i { display:block; height:100%; border-radius:3px; background:var(--blue); } .cmp .bars i.w { background:var(--acc); }
-  select { width:100%; background:var(--s2); color:var(--txt); border:1px solid var(--line); border-radius:12px; padding:11px; font:500 15px var(--body); }
+  select { width:100%; background:var(--bg2); color:var(--txt); border:1.5px solid var(--line); border-radius:6px; padding:11px; font:600 15px var(--f); }
   .row2 { display:flex; gap:10px; align-items:center; } .row2 select { flex:1; min-width:0; }
-  .vs { display:grid; grid-template-columns:1fr auto 1fr; gap:8px; font-size:14px; padding:6px 0; border-top:1px solid var(--line); } .vs .mid { font-family:var(--head); font-size:18px; text-align:center; min-width:60px; }
-  .tabs2 { display:flex; gap:6px; overflow-x:auto; margin:0 0 8px; scrollbar-width:none; } .tabs2 button { background:var(--s2); color:var(--mut); border:1px solid var(--line); border-radius:99px; padding:5px 12px; font:500 12px var(--body); white-space:nowrap; cursor:pointer; } .tabs2 button.on { color:#04251a; background:var(--acc); border-color:var(--acc); font-weight:600; }
-  .sim { display:flex; align-items:center; gap:12px; padding:9px 0; border-top:1px solid var(--line); cursor:pointer; } .sim:first-of-type { border-top:0; } .sim:hover .sn { color:var(--acc); } .sim .sn { flex:1; font-weight:500; } .sim b { font-family:var(--head); font-size:20px; } .sim .sb { width:70px; height:6px; background:var(--s2); border-radius:3px; overflow:hidden; } .sim .sb i { display:block; height:100%; background:var(--acc); }
-  .cs { margin-left:auto; display:flex; background:var(--s1); border:1px solid var(--line); border-radius:99px; padding:3px; gap:2px; }
-  .cs button { background:none; border:0; color:var(--mut); font:600 12px var(--body); padding:7px 12px; border-radius:99px; cursor:pointer; white-space:nowrap; }
-  .cs button.on { background:var(--acc); color:#04251a; }
-  body[data-c=CL] .logo { background:linear-gradient(135deg,#60a5fa,#4338ca); } body[data-c=EL] .logo { background:linear-gradient(135deg,#fb923c,#c2410c); } body[data-c=UCOL] .logo { background:linear-gradient(135deg,#a3e635,#3f6212); }
+  .vs { display:grid; grid-template-columns:1fr auto 1fr; gap:8px; font-size:14px; padding:6px 0; border-top:1px solid var(--line); } .vs .mid { font-size:19px; font-weight:800; font-stretch:72%; text-align:center; min-width:60px; }
+  .tabs2 { display:flex; gap:6px; overflow-x:auto; margin:0 0 8px; scrollbar-width:none; } .tabs2 button { background:transparent; color:var(--mut); border:1.5px solid var(--line); border-radius:99px; padding:5px 12px; font:600 12.5px var(--f); white-space:nowrap; cursor:pointer; } .tabs2 button.on { color:var(--ink); background:var(--acc); border-color:var(--acc); }
+  .sim { display:flex; align-items:center; gap:12px; padding:9px 0; border-top:1px solid var(--line); cursor:pointer; } .sim:first-of-type { border-top:0; } .sim:hover .sn { color:var(--acc); } .sim .sn { flex:1; font-weight:500; } .sim b { font-size:21px; font-weight:800; font-stretch:72%; } .sim .sb { width:70px; height:6px; background:var(--s2); border-radius:3px; overflow:hidden; } .sim .sb i { display:block; height:100%; background:var(--acc); }
+  .cs { position:relative; z-index:1; margin-left:auto; display:flex; border:1.5px solid var(--chalk); border-radius:99px; padding:3px; gap:2px; background:var(--bg2); transition:background-color .4s; }
+  .cs button { background:none; border:0; color:var(--mut); font:600 12.5px var(--f); padding:7px 12px; border-radius:99px; cursor:pointer; white-space:nowrap; }
+  .cs button:hover { color:var(--txt); } .cs button.on { background:var(--acc); color:var(--ink); font-weight:700; }
   .cs .s { display:none; }
-  @media (max-width:620px) { header { flex-wrap:wrap; } .cs { margin-left:0; width:100%; } .cs button { flex:1; padding:7px 6px; } .cs .f { display:none; } .cs .s { display:inline; } }
+  @media (max-width:620px) { .cs { margin-left:0; width:100%; } .cs button { flex:1; padding:8px 6px; } .cs .f { display:none; } .cs .s { display:inline; } }
   .bd.cr { position:relative; background:none; box-shadow:none; color:transparent; border-radius:0; }
   .bd.cr img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; filter:drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
   .tnm { display:inline-flex; align-items:center; gap:5px; vertical-align:middle; white-space:nowrap; } .tnm .bd { vertical-align:middle; }
-  .fl { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:12.5px; color:var(--mut); margin-top:4px; } .fl b { color:var(--txt); font-family:var(--head); font-size:15px; }
-  .aiv { font-size:11.5px; color:var(--mut); margin-top:1px; white-space:nowrap; } .aiv.up { color:var(--acc); } .aiv.dn { color:var(--red); }
-  .pl[data-pl], .ld[data-pl] { cursor:pointer; } .pl[data-pl]:hover, .ld[data-pl]:hover { background:rgba(255,255,255,.03); }
-  .sheet { position:fixed; inset:0; z-index:50; background:rgba(0,0,0,.6); display:flex; align-items:flex-end; justify-content:center; }
-  .sheet .sb2 { background:var(--bg); border:1px solid var(--line); border-radius:20px 20px 0 0; width:100%; max-width:640px; max-height:88vh; overflow:auto; padding:18px 16px 28px; }
-  @media (min-width:760px) { .sheet { align-items:center; } .sheet .sb2 { border-radius:20px; } }
-  .sheet .x { float:right; background:var(--s1); border:1px solid var(--line); color:var(--txt); border-radius:99px; width:34px; height:34px; font-size:16px; cursor:pointer; }
-  .sheet .kpis { grid-template-columns:repeat(4,1fr); } .sheet .kpi b { font-size:19px; } .sheet .kpis.k3 { grid-template-columns:repeat(3,1fr); }
-  @media (max-width:520px) { .sheet .kpis { grid-template-columns:repeat(2,1fr); } }
-  .rng { position:relative; height:10px; border-radius:99px; background:linear-gradient(90deg,rgba(52,211,153,.12),rgba(52,211,153,.35),rgba(52,211,153,.12)); margin:26px 0 22px; }
+  .fl { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:12.5px; color:var(--mut); margin-top:4px; } .fl b { color:var(--txt); font-size:16px; font-weight:800; font-stretch:72%; }
+  .aiv { font-size:12px; color:var(--mut); margin-top:1px; white-space:nowrap; } .aiv.up { color:var(--acc); } .aiv.dn { color:var(--red); }
+  .pl[data-pl], .ld[data-pl] { cursor:pointer; } .pl[data-pl]:hover, .ld[data-pl]:hover { background:var(--s1); }
+  .sheet { position:fixed; inset:0; z-index:50; background:rgba(0,0,0,.55); display:flex; align-items:flex-end; justify-content:center; animation:fade .18s ease-out; }
+  .sheet .sb2 { background:var(--bg); border-top:2px solid var(--chalk); border-radius:14px 14px 0 0; width:100%; max-width:640px; max-height:88vh; overflow:auto; padding:20px 16px 30px; animation:up .22s ease-out; }
+  @keyframes fade { from { opacity:0; } } @keyframes up { from { transform:translateY(24px); } }
+  @media (min-width:760px) { .sheet { align-items:center; } .sheet .sb2 { border:2px solid var(--chalk); border-radius:10px; } }
+  .sheet h2 { font-stretch:118%; }
+  .sheet .x { float:right; background:transparent; border:1.5px solid var(--line); color:var(--txt); border-radius:50%; width:36px; height:36px; font-size:15px; cursor:pointer; }
+  .sheet .kpis { grid-template-columns:repeat(4,1fr); } .sheet .kpi b { font-size:21px; } .sheet .kpis.k3 { grid-template-columns:repeat(3,1fr); }
+  @media (max-width:520px) { .sheet .kpis { grid-template-columns:repeat(2,1fr); } .sheet .kpis.k3 { grid-template-columns:repeat(3,1fr); } }
+  .rng { position:relative; height:10px; border-radius:99px; background:linear-gradient(90deg,rgba(255,216,74,.1),rgba(255,216,74,.38),rgba(255,216,74,.1)); margin:28px 0 24px; }
   .rng .mk { position:absolute; top:-6px; width:3px; height:22px; border-radius:2px; transform:translateX(-50%); }
-  .rng .mk span { position:absolute; top:-18px; left:50%; transform:translateX(-50%); font-size:11px; white-space:nowrap; }
+  .rng .mk span { position:absolute; top:-19px; left:50%; transform:translateX(-50%); font-size:11.5px; font-weight:700; white-space:nowrap; }
   .rng .mk.b span { top:24px; }
-  .fc { display:grid; grid-template-columns:1fr 80px 52px; gap:8px; align-items:center; font-size:13px; padding:4px 0; } .fc .bar { height:7px; border-radius:99px; background:var(--s1); position:relative; overflow:hidden; } .fc .bar i { position:absolute; top:0; bottom:0; }
+  .fc { display:grid; grid-template-columns:1fr 80px 52px; gap:8px; align-items:center; font-size:13px; padding:4px 0; } .fc .bar { height:7px; border-radius:99px; background:var(--s2); position:relative; overflow:hidden; } .fc .bar i { position:absolute; top:0; bottom:0; }
   .hello { padding:6px 2px 2px; color:var(--mut); font-size:14px; }
+  .fcard { cursor:pointer; } .fcard:hover { border-color:rgba(238,243,234,.45); }
+  .fct { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:10px; align-items:center; margin-top:8px; }
+  .fct .ft { display:flex; align-items:center; gap:6px; min-width:0; } .fct .ft b { font-size:13.5px; font-weight:700; line-height:1.2; overflow-wrap:break-word; hyphens:manual; } .fct .ft.r { justify-content:flex-end; text-align:right; }
+  @media (max-width:520px) { .fct .ft { flex-direction:column; align-items:flex-start; gap:6px; } .fct .ft.r { flex-direction:column-reverse; align-items:flex-end; } .fct .ft b { font-size:14px; max-width:100%; } }
+  .fct .pk { display:flex; flex-direction:column; align-items:center; min-width:52px; } .fct .pk b { font-size:38px; font-weight:900; font-stretch:68%; line-height:1; color:var(--acc); } .fct .pk span { font-size:11.5px; color:var(--mut); }
+  .sbp { margin:12px 0 0; padding:10px 12px; border-radius:8px; box-shadow:inset 0 0 0 1px rgba(238,243,234,.22); } .sbp .l { font-weight:700; } .sbp .o { float:right; color:var(--acc); font-weight:800; } .sbp p { margin:6px 0 0; font-size:13px; color:var(--mut); line-height:1.4; } .sbp .won { color:#7bd88f; } .sbp .lost { color:#f07b6b; }
+  .mkc { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0 0; } .mkc span { font-size:12.5px; line-height:1.3; padding:5px 9px; border-radius:6px; box-shadow:inset 0 0 0 1px rgba(238,243,234,.28); } .mkc span b { color:var(--acc); margin-left:4px; font-weight:700; } .mkc span i { font-style:normal; color:var(--mut); margin-left:4px; font-size:11.5px; }
+  .why { font-size:14px; line-height:1.55; margin:12px 0 0; } .fcard .lnk { font-size:12.5px; color:var(--acc); font-weight:600; margin-top:10px; }
+  .dots::after { content:"…"; animation:pulse 1.4s infinite; }
+  @media (max-width:759px) { nav button { font-size:10.5px; } }
+  .tl { font-size:12px; color:var(--mut); margin-top:3px; } .tl b { color:var(--acc); font-weight:800; } .tl.ok { color:var(--acc); } .tl.no { color:var(--red); }
+  .pb { display:flex; height:12px; border-radius:3px; overflow:hidden; gap:2px; margin:14px 0 6px; } .pb i { display:block; height:100%; }
+  .pbl { display:grid; grid-template-columns:1fr auto 1fr; gap:8px; font-size:12.5px; color:var(--mut); } .pbl b { font-size:17px; font-weight:800; font-stretch:72%; margin-right:3px; }
+  .tipm { display:grid; grid-template-columns:auto 1fr; gap:22px; align-items:end; } .tipm div { display:flex; flex-direction:column; } .tipm b { font-size:44px; font-weight:900; font-stretch:68%; line-height:1; color:var(--acc); margin:2px 0; }
+  .tr { display:grid; grid-template-columns:1fr auto; grid-template-rows:auto auto; column-gap:10px; padding:9px 0; border-top:1px solid var(--line); cursor:pointer; font-size:14px; } .tr:first-of-type { border-top:0; }
+  .tr .tt2 { display:flex; align-items:center; gap:7px; grid-column:1; } .tr .tv { grid-column:2; grid-row:1 / 3; text-align:right; align-self:center; font-size:12px; color:var(--mut); }
+  .tr .tv b { font-size:20px; font-weight:800; font-stretch:72%; color:var(--txt); } .tr .tv .ok { color:var(--acc); } .tr .tv .no { color:var(--red); } .tr:hover .tt2 span { color:var(--acc); }
+  .sbtn { position:absolute; right:18px; top:18px; z-index:2; width:44px; height:44px; border-radius:50%; background:var(--bg2); border:2px solid rgba(238,243,234,.24); color:var(--txt); display:grid; place-items:center; cursor:pointer; transition:background-color .4s; }
+  .art-card { cursor:pointer; } .art-card h3 { margin:6px 0 0; font-size:19px; line-height:1.25; } .art-card .lead { margin:8px 0 0; line-height:1.5; color:var(--txt); opacity:.9; }
+  .art-meta { font-size:12.5px; color:var(--mut); display:flex; gap:8px; flex-wrap:wrap; align-items:center; } .art-meta .res { color:var(--acc); font-weight:700; }
+  .art { max-width:680px; } .art h1 { font-size:27px; line-height:1.18; margin:10px 0 0; } .art .lead { font-size:17.5px; line-height:1.5; margin:12px 0 0; color:var(--txt); }
+  .art .body { font-family:Georgia, "Iowan Old Style", "Times New Roman", serif; font-size:17.5px; line-height:1.68; } .art .body p { margin:0 0 1em; } .art .body h3 { font-family:var(--f); font-size:19px; margin:1.6em 0 .5em; color:var(--acc); }
+  .art .body b { color:#fff; } .art-acts { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0 0; }
+  .gbtn { right:70px; } body.game .cs { display:none; }
+  .gm-top { display:flex; align-items:center; gap:14px; } .gm-ring { width:58px; height:58px; flex:none; border-radius:50%; display:grid; place-items:center; font:800 22px/1 var(--fd, inherit); color:var(--txt);
+    background:conic-gradient(var(--acc) calc(var(--p) * 1%), rgba(238,243,234,.14) 0); position:relative; } .gm-ring::after { content:""; position:absolute; inset:5px; border-radius:50%; background:var(--bg2); } .gm-ring b { position:relative; z-index:1; }
+  .gm-modes { display:flex; gap:6px; margin-left:auto; } .gm-modes button { font:600 13px/1 inherit; padding:8px 12px; border-radius:20px; border:1.5px solid var(--line); background:none; color:var(--mut); cursor:pointer; }
+  .gm-modes button.on { background:var(--acc); color:var(--ink); border-color:var(--acc); }
+  .gm-heads, .gm-row .tl { display:grid; grid-template-columns:repeat(6,1fr); gap:5px; } .gm-heads { margin:14px 0 4px; } .gm-heads span { font-size:10.5px; color:var(--mut); text-align:center; }
+  .gm-row { margin:10px 0 0; } .gm-row .gnm { font-size:13.5px; font-weight:700; margin:0 0 5px; display:flex; align-items:center; gap:6px; } .gm-row .gnm small { color:var(--mut); font-weight:500; }
+  .tile { aspect-ratio:1; border-radius:9px; display:grid; place-items:center; text-align:center; font-weight:800; font-size:15px; line-height:1.05; background:#071c14; box-shadow:inset 0 0 0 2px rgba(238,243,234,.12); overflow:hidden; padding:2px; }
+  .tile.g { background:#1f5a33; box-shadow:inset 0 0 0 2.5px #4fd46b; color:#8ff0a3; } .tile.y { background:#4a4210; box-shadow:inset 0 0 0 2.5px #e3c21a; color:#ffe14a; } .tile.q { background:rgba(238,243,234,.05); box-shadow:inset 0 0 0 2px rgba(238,243,234,.1); color:var(--mut); }
+  .tile .mv { font-size:13px; } .tile .mv small { font-size:9px; } .tile .fl { width:62%; aspect-ratio:1; border-radius:50%; object-fit:cover; } .tile small { display:block; font-size:10px; font-weight:600; opacity:.85; } .tile .bd { margin:auto; }
+  .tile.pop { animation:tpop .35s ease both; } @keyframes tpop { from { transform:rotateX(90deg); } to { transform:none; } } @media (prefers-reduced-motion:reduce) { .tile.pop { animation:none; } }
+  .gm-in { position:relative; margin:14px 0 0; } .gm-in input { width:100%; box-sizing:border-box; padding:13px 14px; border-radius:10px; border:2px solid var(--line); background:var(--bg2); color:var(--txt); font:16px inherit; }
+  .gm-in input:focus { outline:none; border-color:var(--acc); } .gm-sug { position:absolute; left:0; right:0; top:100%; z-index:5; background:var(--bg2); border:1px solid var(--line); border-radius:10px; margin-top:4px; overflow:hidden; }
+  .gm-sug button { display:flex; width:100%; align-items:center; gap:8px; padding:10px 12px; background:none; border:0; border-bottom:1px solid var(--line); color:var(--txt); font:14px inherit; text-align:left; cursor:pointer; }
+  .gm-sug button:hover, .gm-sug button:focus { background:var(--s2); outline:none; } .gm-sug small { color:var(--mut); margin-left:auto; }
+  .gm-hint { margin:12px 0 0; display:flex; gap:8px; flex-wrap:wrap; } .gm-hint button { font:600 13px inherit; padding:9px 12px; border-radius:8px; border:1.5px dashed var(--acc); background:none; color:var(--acc); cursor:pointer; }
+  .gm-hint button:disabled { opacity:.4; cursor:default; border-style:solid; border-color:var(--line); color:var(--mut); }
+  .gm-end { display:flex; gap:14px; align-items:center; } .gm-end img { width:72px; height:72px; border-radius:50%; object-fit:cover; background:var(--s2); }
+  .gm-btn { font:700 14px inherit; padding:12px 16px; border-radius:10px; border:0; background:var(--acc); color:var(--ink); cursor:pointer; margin:12px 8px 0 0; } .gm-btn.ghost { background:none; color:var(--txt); box-shadow:inset 0 0 0 1.5px var(--line); }
+  .sbtn:hover { border-color:var(--acc); } .sbtn svg, .sin svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
+  header .ttl { padding-right:56px; }
+  .srch { position:fixed; inset:0; z-index:60; background:var(--bg2); overflow:auto; animation:fade .15s ease-out; }
+  .sin { position:sticky; top:0; display:flex; align-items:center; gap:10px; padding:14px 16px; background:var(--bg2); border-bottom:2px solid var(--chalk); max-width:720px; margin:0 auto; }
+  .sin svg { flex:none; color:var(--mut); } .sin input { flex:1; min-width:0; background:none; border:0; color:var(--txt); font:600 18px var(--f); outline:none; padding:8px 0; }
+  .sin input::-webkit-search-cancel-button { display:none; } .sin input::placeholder { color:var(--mut); font-weight:500; } .sin .x { background:transparent; border:1.5px solid var(--line); color:var(--txt); border-radius:50%; width:36px; height:36px; flex:none; cursor:pointer; }
+  .sres { max-width:720px; margin:0 auto; padding:4px 16px 40px; } .sres .sim { cursor:pointer; } .sres .sim:hover .sn { color:var(--acc); }
+  .sheet { z-index:70; }
+  .rcp { display:flex; flex-direction:column; gap:3px; width:100%; text-align:left; background:transparent; color:var(--txt); border:1.5px dashed rgba(255,216,74,.5); border-radius:6px; padding:12px 14px; margin:0 0 14px; font:500 13px var(--f); cursor:pointer; }
+  .rcp b { font-size:16px; font-weight:800; font-stretch:112%; color:var(--acc); } .rcp span { color:var(--mut); } .rcp:hover { border-style:solid; }
 </style>
 </head>
 <body>
-<header><div class="logo" id="logo">⚽</div><h1><span id="cname">Ekstraklasa</span><small>jak grają drużyny: styl, mocne i słabe strony</small></h1><div class="cs" id="cs"><button data-c="PL1">Ekstraklasa</button><button data-c="CL"><span class="f">Liga Mistrzów</span><span class="s">LM</span></button><button data-c="EL"><span class="f">Liga Europy</span><span class="s">LE</span></button><button data-c="UCOL"><span class="f">Liga Konferencji</span><span class="s">LKE</span></button></div></header>
+<header><button class="sbtn gbtn" id="gbtn" aria-label="Gra: tajemniczy zawodnik"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M9.6 9.6a2.4 2.4 0 1 1 3.4 2.2c-.7.3-1 .8-1 1.5v.4M12 16.6v.01"/></svg></button><button class="sbtn" id="sbtn" aria-label="Szukaj klubu lub zawodnika"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button><div class="ttl"><h1 id="cname">Ekstraklasa</h1><p>Jak grają drużyny: styl, mocne i słabe strony</p></div><div class="cs" id="cs"><button data-c="PL1">Ekstraklasa</button><button data-c="CL"><span class="f">Liga Mistrzów</span><span class="s">LM</span></button><button data-c="EL"><span class="f">Liga Europy</span><span class="s">LE</span></button><button data-c="UCOL"><span class="f">Liga Konferencji</span><span class="s">LKE</span></button></div></header>
 <nav id="nav">
   <button data-v="live" class="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4"/></svg>Na żywo</button>
   <button data-v="round"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Mecze</button>
+  <button data-v="an"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8.5 9.5h7M8.5 13h7M8.5 16.5h4.5"/></svg>Analizy</button>
+  <button data-v="fc"><svg viewBox="0 0 24 24"><circle cx="12" cy="10" r="6.5"/><path d="M9.5 8.2a3 3 0 0 1 2.5-1.4M7 20.5h10M9.2 16.2 8.5 20.5M14.8 16.2l.7 4.3"/></svg>Prognozy</button>
   <button data-v="table"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Tabela</button>
   <button data-v="teams"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.500-3 7.500-7 9-4-1.500-7-4.500-7-9V6z"/></svg>Drużyny</button>
+  <button data-v="nba"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5v17M6 6c2.5 2 2.5 10 0 12M18 6c-2.5 2-2.5 10 0 12"/></svg>NBA</button>
   <button data-v="cmp"><svg viewBox="0 0 24 24"><path d="M7 4v16M17 4v16M3 8l4-4 4 4M13 16l4 4 4-4"/></svg>Porównaj</button>
 </nav>
 <main id="app"></main>
@@ -133,7 +205,7 @@ const COMPS = { PL1: { name: "Ekstraklasa", gen: "Ekstraklasy", logo: "⚽", rou
 let COMP = (() => { const q = new URLSearchParams(location.search).get("c"); let ls = null; try { ls = localStorage.getItem("comp"); } catch {} return COMPS[q] ? q : COMPS[ls] ? ls : "PL1"; })();
 function setComp(c, reload = true) {
   COMP = c; try { localStorage.setItem("comp", c); } catch {}
-  document.body.dataset.c = c; $("#cname").textContent = COMPS[c].name; $("#logo").textContent = COMPS[c].logo;
+  document.body.dataset.c = c; $("#cname").textContent = COMPS[c].name;
   document.querySelectorAll("#cs button").forEach((b) => b.classList.toggle("on", b.dataset.c === c));
   const u = new URL(location.href); if (c === "PL1") u.searchParams.delete("c"); else u.searchParams.set("c", c); history.replaceState(null, "", u);
   if (reload) { round = null; curRound = null; maxRound = COMPS[c].rounds; cmpA = cmpB = null; dayOff = 0; loading(); crestsFor(c).finally(() => { if (COMP === c) go(view); }); }
@@ -174,7 +246,7 @@ function matchRow(e) {
   const d = e.status?.description || "";
   const left = live ? (/^[~\d]|przerwa/.test(d) ? d : "LIVE") : st === "finished" ? "KON." : fmtTime(e.startTimestamp);
   return `<div class="m" data-id="${e.id}"><div class="tm ${live ? "live" : ""}">${left}</div>
-    <div><div class="tt">${badge(e.homeTeam?.name, 24)}${esc(e.homeTeam?.name)}</div><div class="tt">${badge(e.awayTeam?.name, 24)}${esc(e.awayTeam?.name)}</div></div>
+    <div><div class="tt">${badge(e.homeTeam?.name, 24)}${esc(e.homeTeam?.name)}</div><div class="tt">${badge(e.awayTeam?.name, 24)}${esc(e.awayTeam?.name)}</div>${tipLine(e)}</div>
     <div class="sc">${sc ? `<div>${e.homeScore?.current ?? "-"}</div><div>${e.awayScore?.current ?? "-"}</div>` : ""}</div></div>`;
 }
 function bindRows() { document.querySelectorAll(".m[data-id]").forEach((el) => el.onclick = () => openMatch(el.dataset.id)); }
@@ -195,7 +267,7 @@ async function showLive(silent) {
     let html = note(lv);
     if (ev.length) html += `<div class="day">Trwające mecze</div>` + ev.map(matchRow).join("");
     else {
-      html += `<p class="hello">Teraz nie trwa żaden mecz. Najbliższa kolejka:</p>`;
+      html += `<button class="rcp" data-recap=""><b>Podsumowanie ostatniej kolejki</b><span>Kto zagrał inaczej niż zwykle, forma, ruchy w tabeli i liczby</span></button><p class="hello">Teraz nie trwa żaden mecz. Najbliższa kolejka:</p>`;
       try {
         const rs = await api("/api/rounds"); curRound = rs.currentRound?.round || 1; maxRound = rs.rounds?.length || 34;
         if (round === null) round = curRound;
@@ -214,7 +286,10 @@ async function showRound() {
   try {
     if (round === null) { const r = await api("/api/rounds"); curRound = r.currentRound?.round || 1; maxRound = r.rounds?.length || 34; round = curRound; }
     const rd = await api(`/api/round/${round}`), ev = rd.events || [];
-    app.innerHTML = note(rd) + `<div class="bar"><button id="pr" ${round <= 1 ? "disabled" : ""}>‹</button><b>Kolejka ${round}</b><button id="nx" ${round >= maxRound ? "disabled" : ""}>›</button></div>` + (ev.length ? listByDay(ev) : `<p class="mut">Brak meczów.</p>`);
+    const ended = ev.length && ev.every((e) => ["finished", "postponed", "canceled"].includes(e.status?.type)) && ev.some((e) => e.status?.type === "finished");
+    app.innerHTML = note(rd) + `<div class="bar"><button id="pr" ${round <= 1 ? "disabled" : ""}>‹</button><b>Kolejka ${round}</b><button id="nx" ${round >= maxRound ? "disabled" : ""}>›</button></div>`
+      + (ended ? `<button class="rcp" data-recap="${round}"><b>Podsumowanie kolejki</b><span>Kto zagrał inaczej niż zwykle, forma, ruchy w tabeli i liczby kolejki</span></button>` : "")
+      + (ev.length ? listByDay(ev) : `<p class="mut">Brak meczów.</p>`);
     $("#pr").onclick = () => { if (round > 1) { round--; showRound(); } };
     $("#nx").onclick = () => { if (round < maxRound) { round++; showRound(); } };
     bindRows();
@@ -232,13 +307,14 @@ async function showDay(why) {
   } catch (e2) { app.innerHTML = `<p class="err">${esc(why || e2.message)}</p><p class="mini">Tryb zastępczy też niedostępny: ${esc(e2.message)}</p>`; }
 }
 
-const TAB_MODES = [["all", "Ogółem"], ["home", "U siebie"], ["away", "Na wyjeździe"], ["form", "Forma (5)"], ["scorers", "Strzelcy"], ["assists", "Asysty"], ["cards", "Kartki"], ["values", "Wyceny AI"]];
+const TAB_MODES = [["all", "Ogółem"], ["home", "U siebie"], ["away", "Na wyjeździe"], ["form", "Forma (5)"], ["scorers", "Strzelcy"], ["assists", "Asysty"], ["cards", "Kartki"], ["values", "Wyceny AI"], ["tips", "Typy AI"]];
 const pills = () => `<div class="pills">${TAB_MODES.map(([k, t]) => `<button data-m="${k}" class="${k === tabMode ? "on" : ""}">${t}</button>`).join("")}</div>`;
-function bindPills() { document.querySelectorAll(".pills button").forEach((b) => b.onclick = () => { tabMode = b.dataset.m; showTable(); }); }
+function bindPills() { document.querySelectorAll(".pills button").forEach((b) => b.onclick = () => { tabMode = b.dataset.m; showTable(); }); document.querySelector(".pills button.on")?.scrollIntoView({ inline: "center", block: "nearest" }); }
 async function showTable() {
   clearTimeout(timer); clearInterval(timer); timer = null;
   if (["scorers", "assists", "cards"].includes(tabMode)) return showLeaders();
   if (tabMode === "values") return showValues();
+  if (tabMode === "tips") return showTips();
   loading();
   try {
     const tb = await api(tabMode === "all" ? "/api/table" : `/api/table/${tabMode}`), rows = tb.standings[0].rows, n = rows.length;
@@ -295,29 +371,532 @@ async function openPlayerAi(id) {
   sh.innerHTML = `<div class="sb2"><button class="x" aria-label="Zamknij">✕</button><p class="mut">Wczytuję wycenę…</p></div>`;
   const close = () => { sh.remove(); document.body.style.overflow = ""; document.removeEventListener("keydown", esc_); };
   const esc_ = (e) => { if (e.key === "Escape") close(); };
-  sh.onclick = (e) => { if (e.target === sh || e.target.closest(".x")) close(); };
+  sh.onclick = (e) => { const g = e.target.closest("[data-goteam]"); if (g) return goTeam(g.dataset.goteam, g.dataset.comps.split(",")); if (e.target === sh || e.target.closest(".x")) close(); };
   document.addEventListener("keydown", esc_); document.body.style.overflow = "hidden"; document.body.appendChild(sh);
   try {
     const d = await api(`/api/player-ai/${id}`);
+    const teamBtn = d.club ? `<button class="btn" style="margin-top:16px" data-goteam="${d.club.id}" data-comps="${d.club.comps.join(",")}">Strona drużyny: ${tn(d.club.name, 18)}</button>` : "";
+    const head = `<button class="x" aria-label="Zamknij">✕</button><h2 style="margin:0">${esc(d.name)}</h2><div class="mini">${[POS_N[d.position] || d.position, d.age && d.age + " l.", d.contract && "kontrakt do " + fmtDate(d.contract)].filter(Boolean).map(esc).join(" · ")}</div>`;
+    if (d.mv == null) {
+      sh.querySelector(".sb2").innerHTML = head + `<div class="kpis k3" style="margin-top:14px"><div class="kpi"><b>${mlnE(d.tm)}</b><span>Transfermarkt</span></div><div class="kpi"><b>${d.age ?? "–"}</b><span>wiek</span></div><div class="kpi"><b>${d.contract ? String(d.contract).slice(0, 4) : "–"}</b><span>kontrakt do</span></div></div>
+        <p class="mini" style="margin-top:14px">Ten zawodnik nie ma wyceny AI. Model wycenia graczy 8 lig (Anglia, Hiszpania, Niemcy, Włochy, Francja, Portugalia, Holandia, Polska) i potrzebuje ich statystyk z poprzedniego sezonu.</p>${teamBtn}`;
+      return;
+    }
     const lo = Math.min(d.lo, d.tm || d.lo), hi = Math.max(d.hi, d.tm || d.hi), X = (v) => Math.max(0, Math.min(100, (Math.log(v) - Math.log(lo)) / (Math.log(hi) - Math.log(lo) || 1) * 100));
     const lab = (v) => X(v) < 15 ? "left:0;transform:none" : X(v) > 85 ? "left:auto;right:0;transform:none" : "";
     const unc = { low: "niska", medium: "średnia", high: "wysoka" }[d.uncertainty] || d.uncertainty;
     const fmax = Math.max(1, ...d.factors.map((f) => Math.abs(f.pct)));
     const hist = [...d.history, { year: +d.asOf.slice(0, 4), mv: d.mv, now: 1 }], hmax = Math.max(...hist.map((x) => x.mv));
-    sh.querySelector(".sb2").innerHTML = `<button class="x" aria-label="Zamknij">✕</button>
-      <h2 style="margin:0">${esc(d.name)}</h2><div class="mini">${[POS_N[d.position] || d.position, d.age && d.age + " l.", d.contract && "kontrakt do " + fmtDate(d.contract)].filter(Boolean).map(esc).join(" · ")}</div>
+    sh.querySelector(".sb2").innerHTML = head + `
       <div class="kpis" style="margin-top:14px"><div class="kpi"><b>${mlnE(d.mv)}</b><span>wycena AI</span></div><div class="kpi"><b>${mlnE(d.tm)}</b><span>Transfermarkt</span></div><div class="kpi"><b>${mlnE(d.tv)}</b><span>kwota transferu</span></div><div class="kpi"><b>${d.quality}%</b><span>jakość danych</span></div></div>
       <h3>Przedział 80% wyceny AI</h3>
-      <div class="rng"><div class="mk" style="left:${X(d.mv)}%;background:var(--acc)"><span style="color:var(--acc);${lab(d.mv)}">AI ${mlnE(d.mv)}</span></div>${d.tm ? `<div class="mk b" style="left:${X(d.tm)}%;background:#60a5fa"><span style="color:#60a5fa;${lab(d.tm)}">TM ${mlnE(d.tm)}</span></div>` : ""}</div>
+      <div class="rng"><div class="mk" style="left:${X(d.mv)}%;background:var(--acc)"><span style="color:var(--acc);${lab(d.mv)}">AI ${mlnE(d.mv)}</span></div>${d.tm ? `<div class="mk b" style="left:${X(d.tm)}%;background:#8cb8ff"><span style="color:#8cb8ff;${lab(d.tm)}">TM ${mlnE(d.tm)}</span></div>` : ""}</div>
       <div class="mini" style="display:flex;justify-content:space-between"><span>${mlnE(d.lo)}</span><span>niepewność: ${unc}</span><span>${mlnE(d.hi)}</span></div>
       <h3>Prognoza wartości</h3><div class="kpis k3">${[6, 12, 24].map((m) => `<div class="kpi"><b>${mlnE(d.forecast[m])}</b><span>za ${m} mies. · <span class="aiv ${aiCls(d.forecast[m], d.mv)}" style="display:inline">${pctS(d.forecast[m], d.mv)}</span></span></div>`).join("")}</div>
-      ${d.history.length ? `<h3>Wycena AI w kolejnych latach</h3><div style="display:flex;gap:8px;align-items:flex-end;height:110px">${hist.map((x) => `<div style="flex:1;text-align:center"><div class="mini" style="font-size:10.5px">${(x.mv / 1e6).toFixed(x.mv < 1e7 ? 1 : 0).replace(".", ",")}</div><div style="height:${Math.max(4, (x.mv / hmax) * 70)}px;border-radius:6px 6px 0 0;background:${x.now ? "var(--acc)" : "rgba(52,211,153,.35)"}"></div><div class="mini">${x.year}</div></div>`).join("")}</div><p class="mini" style="margin:4px 0 0">w mln € · stan na połowę czerwca</p>` : ""}
+      ${d.history.length ? `<h3>Wycena AI w kolejnych latach</h3><div style="display:flex;gap:8px;align-items:flex-end;height:110px">${hist.map((x) => `<div style="flex:1;text-align:center"><div class="mini" style="font-size:10.5px">${(x.mv / 1e6).toFixed(x.mv < 1e7 ? 1 : 0).replace(".", ",")}</div><div style="height:${Math.max(4, (x.mv / hmax) * 70)}px;border-radius:6px 6px 0 0;background:${x.now ? "var(--acc)" : "rgba(255,216,74,.35)"}"></div><div class="mini">${x.year}</div></div>`).join("")}</div><p class="mini" style="margin:4px 0 0">w mln € · stan na połowę czerwca</p>` : ""}
       <h3>Co podnosi i obniża wycenę</h3>${d.factors.map((f) => `<div class="fc"><span>${esc(f.factor)}</span><div class="bar"><i style="${f.pct >= 0 ? "left:0" : "right:0"};width:${(Math.abs(f.pct) / fmax) * 100}%;background:${f.pct >= 0 ? "var(--acc)" : "var(--red)"}"></i></div><b style="text-align:right;color:${f.pct >= 0 ? "var(--acc)" : "var(--red)"}">${f.pct > 0 ? "+" : ""}${f.pct}%</b></div>`).join("")}
       <p style="font-size:13.5px;line-height:1.5;margin-top:14px">${esc(d.summary)}</p>
-      <p class="mini">Wycena modelu AI (projekt Football Market Value), dane do ${fmtDate(d.asOf)}. Model uczył się na prawdziwych kwotach transferów. Na ${d.model.n_test} transferach testowych mediana błędu wynosi ${Math.round(d.model.mv_median_ape * 100)}% (kwota transferu: ${Math.round((d.model.tv_median_ape || 0) * 100)}%), więc to ciekawostka, a nie pewna cena.</p>`;
+      <p class="mini">Wycena modelu AI (projekt Football Market Value), dane do ${fmtDate(d.asOf)}. Model uczył się na prawdziwych kwotach transferów. Na ${d.model.n_test} transferach testowych mediana błędu wynosi ${Math.round(d.model.mv_median_ape * 100)}% (kwota transferu: ${Math.round((d.model.tv_median_ape || 0) * 100)}%), więc to ciekawostka, a nie pewna cena.</p>${teamBtn}`;
   } catch (e) { sh.querySelector(".sb2").innerHTML = `<button class="x" aria-label="Zamknij">✕</button><p class="err">${esc(e.message)}</p>`; }
 }
 document.addEventListener("click", (e) => { const el = e.target.closest("[data-pl]"); if (el) openPlayerAi(el.dataset.pl); });
+
+// ---------- podsumowanie kolejki ----------
+let recapTok = 0;
+async function showRecap(r) {
+  view = "round"; clearInterval(timer); clearTimeout(timer); timer = null;
+  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.v === "round"));
+  const tok = ++recapTok; loading("Przygotowuję podsumowanie kolejki…"); window.scrollTo({ top: 0 });
+  const load = async () => {
+    if (tok !== recapTok || view !== "round") return;
+    try {
+      const d = await api(`/api/recap${r ? "/" + r : ""}`);
+      if (tok !== recapTok || view !== "round") return;
+      if (d.loading) {
+        app.innerHTML = `<div class="card"><b>Zbieram statystyki meczów…</b><div class="prog"><i style="width:${d.progress.total ? Math.round((d.progress.done / d.progress.total) * 100) : 5}%"></i></div><p class="mini" style="margin:0">Po restarcie serwera trwa to do minuty.</p></div>`;
+        timer = setTimeout(load, 3000); return;
+      }
+      if (!d.complete) { app.innerHTML = `<button class="btn back" id="rb">‹ Kolejka ${d.round}</button><p class="mut">Kolejka ${d.round} jeszcze się nie zakończyła. Podsumowanie pojawi się po ostatnim meczu.</p>`; $("#rb").onclick = () => { round = d.round; showRound(); }; return; }
+      renderRecap(d);
+      if (d.ai.status === "running") timer = setTimeout(load, 6000);
+    } catch (e) { if (tok === recapTok) fail(e); }
+  };
+  load();
+}
+function renderRecap(d) {
+  const f = d.facts, n = f.numbers, a = d.ai.v;
+  const GOOD = { gf: 1, shots: 1, passAcc: 1, ga: -1, shotsAg: -1, poss: 0 }, pl = (v) => String(v).replace(".", ",");
+  const dev = (x) => { const up = x.value > x.norm, g = GOOD[x.key] * (up ? 1 : -1), col = g > 0 ? "var(--acc)" : g < 0 ? "var(--red)" : "var(--txt)";
+    return `<div class="sim" style="cursor:default">${badge(x.team, 26)}<div class="sn">${esc(x.team)}<div class="mini">${esc(x.label)}: <b style="color:${col}">${pl(x.value)}${x.unit}</b> (zwykle ${pl(x.norm)}${x.unit}) · z ${esc(x.opp)}</div></div><b style="color:${col}">${up ? "▲" : "▼"}</b></div>`; };
+  const frm = (x) => `<div class="sim" style="cursor:default">${badge(x.team, 24)}<div class="sn">${esc(x.team)}<div class="mini">${x.last3} pkt w 3 meczach (średnio ${String(x.ppg).replace(".", ",")} pkt/mecz) · ${x.results.map(esc).join(", ")}</div></div></div>`;
+  const mv = (x, up) => `<div class="sim" style="cursor:default">${badge(x.team, 24)}<div class="sn">${esc(x.team)}</div><span class="mini">${x.from}. → ${x.to}.</span><b style="color:${up ? "var(--acc)" : "var(--red)"}">${up ? "▲" : "▼"} ${Math.abs(x.d)}</b></div>`;
+  let aiHtml;
+  if (a) aiHtml = `<h2 style="margin:4px 0 8px">${esc(a.tytul || `Podsumowanie ${d.round}. kolejki`)}</h2><p style="margin:0;font-size:15.5px;line-height:1.55">${esc(a.wstep || "")}</p>
+    ${a.najwazniejsze?.length ? `<h3>Najważniejsze</h3><ul class="sw g">${a.najwazniejsze.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    ${a.inaczej_niz_zwykle?.length ? `<h3>Inaczej niż zwykle</h3><ul class="sw">${a.inaczej_niz_zwykle.map((x) => `<li style="padding-left:0">${esc(x)}</li>`).join("")}</ul>` : ""}
+    ${a.forma ? `<h3>Forma</h3><p style="margin:0;font-size:14.5px">${esc(a.forma)}</p>` : ""}<p class="mini" style="margin:12px 0 0">Tekst napisał model AI na podstawie liczb z tej kolejki.</p>`;
+  else if (d.ai.status === "running") aiHtml = `<h2 style="margin:4px 0 8px">Podsumowanie ${d.round}. kolejki</h2><p class="mut" style="margin:0">AI pisze podsumowanie. Zwykle trwa to około minuty, strona odświeży się sama.</p><div class="prog"><i style="width:35%;animation:pulse 1.4s infinite"></i></div>`;
+  else aiHtml = `<h2 style="margin:4px 0 8px">Podsumowanie ${d.round}. kolejki</h2><p class="mini" style="margin:0">${d.ai.status === "limit" ? "Opis AI będzie dostępny za jakiś czas (limit opisów na godzinę)." : "Opis AI jest chwilowo niedostępny."} Poniżej liczby z tej kolejki.</p>`;
+  app.innerHTML = `<button class="btn back" id="rb">‹ Kolejka ${d.round}</button>
+    <div class="bar"><button id="rp" ${d.prev ? "" : "disabled"} aria-label="Poprzednia kolejka">‹</button><b>${d.round}. kolejka</b><button id="rn" ${d.next ? "" : "disabled"} aria-label="Następna kolejka">›</button></div>
+    <div class="card ai">${aiHtml}</div>
+    <div class="card"><h3 style="margin-top:0">Liczby kolejki</h3>
+      <div class="kpis" style="margin-top:4px"><div class="kpi"><b>${n.goals}</b><span>goli (${String(n.perMatch).replace(".", ",")} na mecz)</span></div><div class="kpi"><b>${n.homeWins}</b><span>wygrane gospodarzy</span></div><div class="kpi"><b>${n.draws}</b><span>remisy</span></div><div class="kpi"><b>${n.awayWins}</b><span>wygrane gości</span></div></div>
+      <div class="mini" style="margin-top:12px;line-height:1.7">${[n.biggestWin && `Najwyższe zwycięstwo: <b style="color:var(--txt)">${esc(n.biggestWin)}</b>`, n.mostGoals && `Najwięcej goli: <b style="color:var(--txt)">${esc(n.mostGoals)}</b>`, n.mostShots && `Najwięcej strzałów: <b style="color:var(--txt)">${esc(n.mostShots)}</b>`, f.leader && `Lider po kolejce: <b style="color:var(--txt)">${esc(f.leader.team)}</b> (${f.leader.points} pkt)`].filter(Boolean).join("<br>")}</div></div>
+    ${f.deviations.length ? `<div class="card"><h3 style="margin-top:0">Zagrali inaczej niż zwykle</h3><p class="mini" style="margin:-4px 0 4px">Mecz z tej kolejki w porównaniu ze średnią drużyny z pozostałych spotkań.</p>${f.deviations.map(dev).join("")}</div>` : ""}
+    ${f.hot.length || f.cold.length ? `<div class="grid2 stack">${f.hot.length ? `<div class="card"><h3 style="margin-top:0">W formie</h3>${f.hot.map(frm).join("")}</div>` : ""}${f.cold.length ? `<div class="card"><h3 style="margin-top:0">W kryzysie</h3>${f.cold.map(frm).join("")}</div>` : ""}</div>` : ""}
+    ${f.moves.up.length || f.moves.down.length ? `<div class="card"><h3 style="margin-top:0">Ruchy w tabeli</h3>${f.moves.up.map((x) => mv(x, true)).join("")}${f.moves.down.map((x) => mv(x, false)).join("")}</div>` : ""}
+    <div class="card"><h3 style="margin-top:0">Wyniki kolejki</h3>${f.matches.map((x) => `<div class="vs" data-mid="${x.id}" style="cursor:pointer"><span style="text-align:right">${esc(x.home)} ${badge(x.home, 18)}</span><span class="mid">${x.hs}:${x.as}</span><span>${badge(x.away, 18)} ${esc(x.away)}</span></div>`).join("")}</div>`;
+  $("#rb").onclick = () => { round = d.round; showRound(); };
+  $("#rp").onclick = () => d.prev && showRecap(d.prev); $("#rn").onclick = () => d.next && showRecap(d.next);
+  document.querySelectorAll("[data-mid]").forEach((el) => el.onclick = () => openMatch(el.dataset.mid));
+}
+document.addEventListener("click", (e) => { const el = e.target.closest("[data-recap]"); if (el) showRecap(el.dataset.recap ? +el.dataset.recap : undefined); });
+
+// ---------- wyszukiwarka ----------
+function goTeam(clubId, comps) {
+  const c = comps.includes(COMP) ? COMP : comps[0];
+  if (c && c !== COMP) { setComp(c, false); round = null; curRound = null; maxRound = COMPS[c].rounds; cmpA = cmpB = null; crestsFor(c); }
+  document.querySelector(".srch")?.remove(); document.querySelectorAll(".sheet").forEach((x) => x.remove()); document.body.style.overflow = "";
+  openTeam("tm-" + clubId);
+}
+function openSearch() {
+  if (document.querySelector(".srch")) return;
+  const ov = document.createElement("div"); ov.className = "srch"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "Szukaj klubu lub zawodnika");
+  ov.innerHTML = `<div class="sin"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="sq" type="search" placeholder="Klub lub zawodnik, np. Lech albo Haaland" autocomplete="off" enterkeyhint="search"><button class="x" aria-label="Zamknij wyszukiwanie">✕</button></div><div class="sres" id="sres"><p class="mini">Szukam we wszystkich rozgrywkach: Ekstraklasie, Lidze Mistrzów, Lidze Europy i Lidze Konferencji.</p></div>`;
+  document.body.appendChild(ov); document.body.style.overflow = "hidden";
+  const inp = ov.querySelector("#sq"), res = ov.querySelector("#sres"); let tq = 0, deb;
+  const close = () => { ov.remove(); if (!document.querySelector(".sheet")) document.body.style.overflow = ""; document.removeEventListener("keydown", kd); };
+  const kd = (e) => { if (e.key === "Escape" && !document.querySelector(".sheet")) close(); };
+  document.addEventListener("keydown", kd);
+  ov.querySelector(".x").onclick = close;
+  const compNames = (cs) => cs.map((c) => COMPS[c]?.name).filter(Boolean).join(", ");
+  const run = async () => {
+    const q = inp.value.trim(), my = ++tq;
+    if (q.length < 2) { res.innerHTML = `<p class="mini">Wpisz co najmniej 2 litery.</p>`; return; }
+    try {
+      const d = await api(`/api/search?q=${encodeURIComponent(q)}`);
+      if (my !== tq) return;
+      if (!d.ready) { res.innerHTML = `<p class="mut">Przygotowuję wyszukiwarkę: zbieram kadry ${d.progress.total ? `(${d.progress.done} z ${d.progress.total} klubów)` : "wszystkich klubów"}. Pierwsze uruchomienie trwa do minuty.</p>`; deb = setTimeout(run, 3000); return; }
+      for (const c of d.clubs) if (c.crest && !CREST[c.name]) CREST[c.name] = c.crest;
+      if (!d.clubs.length && !d.players.length) { res.innerHTML = `<p class="mut">Nic nie znaleziono dla „${esc(q)}”. Spróbuj samego nazwiska albo części nazwy klubu.</p>`; return; }
+      res.innerHTML = (d.clubs.length ? `<h3>Kluby</h3>` + d.clubs.map((c) => `<div class="sim" data-club="${c.id}" data-comps="${c.comps.join(",")}">${badge(c.name, 30)}<div class="sn">${esc(c.name)}<div class="mini">${esc(compNames(c.comps))}</div></div></div>`).join("") : "")
+        + (d.players.length ? `<h3>Zawodnicy</h3>` + d.players.map((p) => `<div class="sim" data-pl="${p.id}">${badge(p.club, 28)}<div class="sn">${esc(p.name)}<div class="mini">${esc(p.club)} · ${esc(p.pos)}${p.age ? " · " + p.age + " l." : ""}</div></div><div style="text-align:right"><b style="font-size:17px">${mlnE(p.tm)}</b>${p.ai ? `<div class="aiv up">wycena AI</div>` : ""}</div></div>`).join("") : "");
+      res.querySelectorAll("[data-club]").forEach((el) => el.onclick = () => goTeam(el.dataset.club, el.dataset.comps.split(",")));
+    } catch (e) { if (my === tq) res.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  };
+  inp.oninput = () => { clearTimeout(deb); deb = setTimeout(run, 220); };
+  setTimeout(() => inp.focus(), 30);
+}
+document.addEventListener("keydown", (e) => { if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "")) { e.preventDefault(); openSearch(); } });
+
+// ---------- typy AI ----------
+const pct = (x) => (x == null ? "–" : Math.round(x * 100) + "%");
+const pick3 = { "1": "wygrana gospodarzy", X: "remis", "2": "wygrana gości" };
+function tipLine(e) { // linijka pod drużynami w liście meczów
+  const t = e.tip, st = e.status?.type; if (!t) return "";
+  const best = t.pick === "1" ? t.p1 : t.pick === "2" ? t.p2 : t.px;
+  if (st === "finished" && t.settled) return `<div class="tl ${t.correct ? "ok" : "no"}">Typ AI ${t.pick} · ${t.score.join(":")} · ${t.correct ? (t.exact ? "trafiony co do wyniku ✓" : "trafiony ✓") : "nietrafiony ✗"}</div>`;
+  if (st === "notstarted") return `<div class="tl">Typ AI <b>${t.pick}</b> · ${t.score.join(":")} · ${pct(best)}${t.saved ? "" : " · wstępny"}</div>`;
+  return t.saved ? `<div class="tl">Typ AI ${t.pick} · ${t.score.join(":")}</div>` : "";
+}
+function probBar(t, hn, an) {
+  return `<div class="pb"><i style="width:${t.p1 * 100}%;background:var(--acc)"></i><i style="width:${t.px * 100}%;background:rgba(238,243,234,.35)"></i><i style="width:${t.p2 * 100}%;background:var(--blue)"></i></div>
+    <div class="pbl"><span><b style="color:var(--acc)">${pct(t.p1)}</b> ${esc(hn)}</span><span><b>${pct(t.px)}</b> remis</span><span style="text-align:right"><b style="color:var(--blue)">${pct(t.p2)}</b> ${esc(an)}</span></div>`;
+}
+const mkShort = (l) => l.replace("Podwójna szansa: ", "").replace("Obie strzelą: tak", "Obie strzelą").replace("Obie strzelą: nie", "Nie strzelą obie");
+function mkChips(list) {
+  if (!list || !list.length) return "";
+  return `<div class="mkc">${list.map((x) => `<span title="${x.hist != null ? "W tym sezonie ten rynek trafiał " + Math.round(x.hist * 100) + "% (" + x.histN + " meczów)" : ""}">${esc(mkShort(x.label))}<b>${Math.round(x.p * 100)}%</b>${x.hist != null ? `<i>hist. ${Math.round(x.hist * 100)}%</i>` : ""}</span>`).join("")}</div>`;
+}
+function marketsCard(M) {
+  if (!M || !M.markets) return "";
+  const mk = M.markets, H = M.hist || {}, pc = (x) => Math.round(x * 100) + "%";
+  const line = (title, id, p, over, unit) => { const h = H[id], o = p >= 0.5; return `<div class="tr" style="grid-template-columns:1fr auto auto"><span>${title}</span><span><b>${o ? "powyżej" : "poniżej"} · ${pc(o ? p : 1 - p)}</b></span><span class="mini">${h && h.acc != null ? "hist. " + pc(h.acc) : ""}</span></div>`; };
+  const blk = (name, key, idp, unit) => mk[key] ? `<h3>${name}</h3><p class="mini" style="margin:0 0 4px">Oczekiwane: <b style="color:var(--txt)">${mk[key].exp.toFixed(1)}</b> ${unit}${mk[key].parts ? ` (${mk[key].parts.map((x) => x.toFixed(1)).join(" + ")})` : ""}</p>${mk[key].lines.map((l) => line(`${String(l.line).replace(".", ",")}`, idp + l.line, l.p)).join("")}` : "";
+  const dc = [["1X", "dc1x", mk.dc.x1], ["12", "dc12", mk.dc.x12], ["X2", "dcx2", mk.dc.x2]].map(([n, id, p]) => `<div class="tr" style="grid-template-columns:1fr auto auto"><span>${n}</span><span><b>${pc(p)}</b></span><span class="mini">${H[id] && H[id].acc != null ? "hist. " + pc(H[id].acc) : ""}</span></div>`).join("");
+  const b = mk.btts;
+  return `<div class="card"><h3 style="margin-top:0">Rynki dodatkowe</h3>${mkChips(M.best)}
+    <p class="mini" style="margin:10px 0 0">Kolumna „hist.” to trafność tego rynku w tym sezonie (model znający tylko wcześniejsze mecze). Rynki rożnych i kartek są trudniejsze niż wynik meczu, więc podane szanse traktuj ostrożnie.</p>
+    ${blk("Gole w meczu", "goals", "g", "goli")}
+    <h3>Obie strzelą</h3><div class="tr" style="grid-template-columns:1fr auto auto"><span>tak</span><span><b>${pc(b)}</b></span><span class="mini">${H.btts && H.btts.acc != null ? "hist. " + pc(H.btts.acc) : ""}</span></div>
+    <h3>Podwójna szansa</h3>${dc}
+    ${blk("Rzuty rożne (łącznie)", "corners", "co", "rożnych")}${blk("Kartki (łącznie)", "cards", "cd", "kartek")}
+    <p class="mini" style="margin:10px 0 0">To prognoza statystyczna, nie porada do zakładów.</p></div>`;
+}
+function mkStatsCard(list) {
+  if (!list || !list.length) return "";
+  const groups = {}; for (const x of list) (groups[x.group] ||= []).push(x);
+  const order = ["Gole", "Obie strzelą", "Podwójna szansa", "Rożne", "Kartki"], pc = (v) => v == null ? "–" : Math.round(v * 100) + "%";
+  const rows = order.filter((g) => groups[g]).map((g) => `<h3>${g}</h3>` + groups[g].sort((a, b) => a.id.localeCompare(b.id)).map((x) => `<div class="tr" style="grid-template-columns:1fr auto auto"><span>${esc(x.label.replace(/^[^:]+: /, "").replace("Podwójna szansa ", ""))}</span><span class="mini">trafia w <b style="color:var(--txt)">${pc(x.acc)}</b> (${x.n})</span><span class="mini">zawsze to samo: ${pc(x.base)}</span></div>`).join("")).join("");
+  return `<div class="card"><h3 style="margin-top:0">Rynki dodatkowe: trafność w historii</h3><p class="mini" style="margin:0">Jak model radził sobie z rynkami bukmacherskimi w tym sezonie (każdy mecz typowany znając tylko wcześniejsze). „Zawsze to samo” to wynik prostej reguły, np. zawsze „poniżej”: tylko rynek, w którym model ją bije, coś dodaje.</p>${rows}</div>`;
+}
+const pcx = (x) => (x == null ? "–" : Math.round(x * 100) + "%");
+const odd = (x) => Number(x).toFixed(2).replace(".", ",");
+function sbChip(sb) {
+  if (!sb || !sb.pick) return "";
+  const res = sb.won === true ? ` <span class="won">✓ weszło</span>` : sb.won === false ? ` <span class="lost">✗ nie weszło</span>` : "";
+  return `<div class="sbp"><span class="o">${odd(sb.pick.odds)}</span><div class="l">Superbet · wybór AI: ${esc(sb.pick.label)}${res}</div>
+    <p>Szansa wg bukmachera ${pcx(sb.pick.pb)}, wg modelu ${pcx(sb.pick.pm)}.${sb.why ? " " + esc(sb.why) : ""}</p></div>`;
+}
+function sbCard(S) {
+  if (!S) return "";
+  const pk = S.saved?.pick, top = S.live?.top || [], rows = (pk ? [] : top.slice(0, 1)).concat(top).filter((x, i, a) => a.findIndex((y) => y.label === x.label) === i);
+  if (!pk && !top.length) return S.live === null && !S.error ? `<div class="card"><h3 style="margin-top:0">Oferta Superbet</h3><p class="mini">Nie znalazłem tego meczu w ofercie Superbet (jeszcze nie ma kursów albo mecz już trwa).</p></div>` : "";
+  const tr = (x) => `<div class="tr" style="grid-template-columns:1fr auto auto auto"><span>${esc(x.label)}</span><span><b>${odd(x.odds)}</b></span><span class="mini">buk. ${pcx(x.pb)}</span><span class="mini">model ${pcx(x.pm)}</span></div>`;
+  const ex = S.saved?.exp || S.live?.exp;
+  return `<div class="card"><h3 style="margin-top:0">Oferta Superbet: wybór AI</h3>
+    ${pk ? sbChip({ pick: pk, why: S.saved.why, won: S.won }) : ""}
+    ${ex ? `<p class="mini" style="margin:10px 0 0">Model spodziewa się: ${ex.gole} goli${ex.rozne ? `, ${ex.rozne} rożnych` : ""}${ex.kartki ? `, ${ex.kartki} kartek` : ""}.</p>` : ""}
+    ${top.length ? `<h3>Inne mocne zdarzenia (kursy na teraz)</h3>${top.slice(0, 6).map(tr).join("")}` : ""}
+    <p class="mini" style="margin:10px 0 0">„Buk.” to szansa wynikająca z kursu po odjęciu marży, „model” to ocena aplikacji. Bukmacher zwykle ocenia trafniej niż model, więc to analiza, a nie pewniak ani porada do gry. 18+. Hazard może uzależniać.</p></div>`;
+}
+// ---------- analizy meczów (artykuły AI) ----------
+let artOpen = null;
+const artHtml = (t) => esc(t).split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean).map((b) => /^##\s+/.test(b) ? `<h3>${b.replace(/^##\s+/, "").replace(/\*\*/g, "")}</h3>` : `<p>${b.replace(/\n/g, " ").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")}</p>`).join("")
+  .replace(/<p>(<h3>.*?<\/h3>)/g, "$1");
+const artWhen = (k) => new Date(k).toLocaleString("pl-PL", { weekday: "short", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+const artMin = (w) => Math.max(1, Math.round((w || 0) / 200));
+async function artShare(a) {
+  const url = `${location.origin}${location.pathname}?v=an&a=${a.id}&c=${COMP}`, text = `${a.title} – zapowiedź ${a.home} – ${a.away}`;
+  try { if (navigator.share) { await navigator.share({ title: a.title, text, url }); return; } } catch { return; }
+  try { await navigator.clipboard.writeText(`${text}\n${url}`); toast("Skopiowano link do analizy"); } catch { prompt("Skopiuj link:", url); }
+}
+function toast(t) { const d = document.createElement("div"); d.textContent = t; d.style.cssText = "position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--acc);color:var(--ink);padding:10px 16px;border-radius:10px;font-weight:700;z-index:99"; document.body.append(d); setTimeout(() => d.remove(), 2200); }
+async function showArticles() {
+  if (artOpen) return showArticle(artOpen);
+  loading("Ładuję analizy…");
+  let d; try { d = await api("/api/articles"); } catch (e) { fail(e); return; }
+  if (view !== "an" || artOpen) return;
+  const list = d.articles.map((a) => `<div class="card art-card" data-a="${a.id}"><div class="art-meta">${tn(a.home, 16)}<span>–</span>${tn(a.away, 16)}</div>
+      <h3>${esc(a.title)}</h3>${a.lead ? `<p class="lead">${esc(a.lead)}</p>` : ""}
+      <div class="art-meta" style="margin-top:10px"><span>${a.round ? esc(/^\d+$/.test(String(a.round)) ? a.round + ". kolejka" : String(a.round)) + " · " : ""}${artWhen(a.kickoff)}</span><span>· ${artMin(a.words)} min czytania</span>${a.result ? `<span class="res">wynik ${a.result[0]}:${a.result[1]}</span>` : ""}</div></div>`).join("");
+  const pend = d.pending.length ? `<div class="card"><p class="mini" style="margin:0">${d.ai ? (d.writing ? "Piszę" : "W kolejce") : "Brak klucza AI dla"}: ${d.pending.map((p) => `${esc(p.home)} – ${esc(p.away)}`).join(", ")}. Jeden artykuł powstaje około minuty${d.error ? ` (ostatni błąd: ${esc(d.error)})` : ""}.</p></div>` : "";
+  app.innerHTML = `<div class="card"><h3 style="margin-top:0">Analizy kolejki</h3><p class="mini" style="margin:0">Przed każdą kolejką AI wybiera 2–3 najciekawsze mecze (wyrównane szanse, mocne kadry, góra tabeli) i pisze do nich zapowiedzi na podstawie danych aplikacji: tabeli, formy, stylu gry, kadr, strzelców i absencji.</p></div>
+    ${pend}${list || (pend ? "" : `<p class="mini">Na razie brak analiz: pojawią się przed najbliższą kolejką.</p>`)}`;
+  applyCrests();
+  app.querySelectorAll(".art-card").forEach((el) => el.onclick = () => { artOpen = el.dataset.a; showArticle(artOpen); window.scrollTo(0, 0); });
+  if (d.pending.length && d.ai) timer = setTimeout(() => view === "an" && !artOpen && !document.hidden && showArticles(), 20000);
+}
+async function showArticle(id) {
+  loading("Ładuję analizę…");
+  let a; try { a = await api(`/api/articles?id=${encodeURIComponent(id)}`); } catch (e) { artOpen = null; fail(e); return; }
+  if (view !== "an") return;
+  app.innerHTML = `<button class="btn back" id="artBack">‹ Wszystkie analizy</button><article class="card art">
+    <div class="art-meta">${tn(a.home, 18)}<span>–</span>${tn(a.away, 18)}<span>· ${artWhen(a.kickoff)}</span></div>
+    <h1>${esc(a.title)}</h1>${a.lead ? `<p class="lead">${esc(a.lead)}</p>` : ""}
+    <p class="art-meta" style="margin:10px 0 18px">${artMin(a.words)} min czytania · tekst AI na podstawie danych aplikacji${a.result ? ` · <span class="res">wynik ${a.result[0]}:${a.result[1]}</span>` : ""}</p>
+    <div class="body">${artHtml(a.body)}</div>
+    <div class="art-acts"><button class="gm-btn" id="artShare">Udostępnij</button><button class="gm-btn ghost" id="artMatch">Szczegóły meczu</button></div></article>`;
+  applyCrests();
+  $("#artBack").onclick = () => { artOpen = null; history.replaceState(null, "", location.pathname); showArticles(); };
+  $("#artShare").onclick = () => artShare(a);
+  $("#artMatch").onclick = () => openMatch(a.matchId);
+}
+// ---------- gra: tajemniczy zawodnik ----------
+const GPOS = { GK: "BR", CB: "ŚO", LB: "LO", RB: "PO", DM: "ŚPD", CM: "ŚP", AM: "ŚPO", LM: "LP", RM: "PP", LW: "LS", RW: "PS", SS: "CN", CF: "N" };
+const GCAT = ["Narodowość", "Klub", "Pozycja", "Wiek", "Numer", "Wartość"], GMAX = 8;
+let GD = null, GS = null;
+const gNorm = (x) => String(x || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ł/g, "l").replace(/Ł/g, "L").toLowerCase();
+const gDay = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Warsaw" });
+const gHash = (t) => { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+const gStore = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const gFlag = (id) => id ? `<img class="fl" src="https://tmssl.akamaized.net/images/flagge/head/${id}.png" alt="" referrerpolicy="no-referrer" loading="lazy">` : "?";
+const gMv = (v, ar = "") => v == null ? "–" : `<span class="mv">${v >= 1e6 ? (Math.round(v / 1e5) / 10).toString().replace(".", ",") : Math.round(v / 1e3)}${ar}<small>${v >= 1e6 ? "mln €" : "tys. €"}</small></span>`;
+function gPool() { const P = GD.players.filter((p) => p.mv).sort((a, b) => b.mv - a.mv); return P.slice(0, Math.max(40, Math.round(P.length * 0.45))); }
+function gCompare(p, t) { // kolor i strzałka dla każdej kategorii
+  const arrow = (a, b) => (b > a ? "↑" : b < a ? "↓" : ""), near = (a, b, d) => a != null && b != null && Math.abs(a - b) <= d;
+  const shared = [p.nat, p.nat2].filter(Boolean).some((x) => x === t.nat || x === t.nat2);
+  const r = t.mv && p.mv ? p.mv / t.mv : null;
+  return [
+    { c: shared ? "g" : "n", h: gFlag(p.nat) },
+    { c: p.clubId === t.clubId ? "g" : "n", h: badge(p.club, 34) },
+    { c: p.pos && p.pos === t.pos ? "g" : p.grp === t.grp ? "y" : "n", h: GPOS[p.pos] || p.grp },
+    { c: p.age === t.age ? "g" : near(p.age, t.age, 2) ? "y" : "n", h: `${p.age}${arrow(p.age, t.age)}` },
+    { c: p.num != null && p.num === t.num ? "g" : near(p.num, t.num, 2) ? "y" : "n", h: p.num == null ? "–" : `${p.num}${t.num == null ? "" : arrow(p.num, t.num)}` },
+    { c: r && r >= 0.8 && r <= 1.25 ? "g" : r && r >= 0.5 && r <= 2 ? "y" : "n", h: gMv(p.mv, r && !(r >= 0.8 && r <= 1.25) ? (t.mv > p.mv ? "↑" : "↓") : "") },
+  ];
+}
+function gReveal(t, k) { return [gFlag(t.nat), badge(t.club, 34), GPOS[t.pos] || t.grp, t.age, t.num ?? "–", gMv(t.mv)][k]; }
+function gNew(mode) {
+  const pool = gPool(), key = `mz:${COMP}:${gDay()}`;
+  if (mode === "daily") { const t = pool[gHash(gDay() + COMP) % pool.length], saved = gStore.get(key);
+    GS = { mode, key, t, guesses: saved?.t === t.id ? saved.g : [], hints: saved?.t === t.id ? saved.h : [], done: false }; }
+  else GS = { mode, t: pool[Math.floor(Math.random() * pool.length)], guesses: [], hints: [], done: false };
+  const byId = new Map(GD.players.map((p) => [p.id, p]));
+  GS.won = GS.guesses.includes(GS.t.id); GS.done = GS.won || GS.guesses.length >= GMAX; GS.byId = byId;
+}
+function gSave() { if (GS.mode === "daily") gStore.set(GS.key, { t: GS.t.id, g: GS.guesses, h: GS.hints }); }
+function gFinish() {
+  if (GS.mode !== "daily" || GS.counted) return; GS.counted = true;
+  const st = gStore.get("mz:stats:" + COMP) || { played: 0, won: 0, streak: 0, best: 0, last: null };
+  if (st.last === gDay()) return;
+  st.played++; st.last = gDay(); if (GS.won) { st.won++; st.streak++; st.best = Math.max(st.best, st.streak); } else st.streak = 0;
+  gStore.set("mz:stats:" + COMP, st);
+}
+function gRender() {
+  const t = GS.t, left = GMAX - GS.guesses.length, known = new Set(GS.hints);
+  GS.guesses.forEach((id) => gCompare(GS.byId.get(id), t).forEach((x, k) => x.c === "g" && known.add(k)));
+  const rows = GS.guesses.slice().reverse().map((id, i) => { const p = GS.byId.get(id), cells = gCompare(p, t), fresh = i === 0 && GS.justGuessed;
+    return `<div class="gm-row"><div class="gnm">${esc(p.name)} <small>${esc(p.club)}</small></div><div class="tl">${cells.map((x, k) => `<div class="tile ${x.c}${fresh ? " pop" : ""}" style="animation-delay:${k * 70}ms">${x.h}</div>`).join("")}</div></div>`; }).join("");
+  const mystery = `<div class="gm-row"><div class="gnm">${GS.done ? esc(t.name) : "?"}</div><div class="tl">${GCAT.map((_, k) => known.has(k) || GS.done ? `<div class="tile ${known.has(k) ? "g" : "q"}">${gReveal(t, k)}</div>` : `<div class="tile q">?</div>`).join("")}</div></div>`;
+  const st = gStore.get("mz:stats:" + COMP);
+  const score = Math.max(0, 1000 - 100 * (GS.guesses.length - 1) - 150 * GS.hints.length);
+  const end = GS.done ? `<div class="card"><div class="gm-end">${t.img ? `<img src="${esc(t.img)}" alt="" referrerpolicy="no-referrer">` : ""}<div><h3 style="margin:0">${GS.won ? "Brawo!" : "Tym razem nie"}</h3>
+      <p style="margin:4px 0 0">${esc(t.name)}, ${esc(t.club)}, ${esc(GPOS[t.pos] || t.grp)}, ${t.age} lat</p>
+      <p class="mini" style="margin:4px 0 0">${GS.won ? `Zgadnięte w ${GS.guesses.length}. próbie${GS.hints.length ? `, ${GS.hints.length} podpowiedzi` : ""}. Wynik: ${score} pkt.` : "Skończyły się próby."}${GS.mode === "daily" && st ? ` Seria: ${st.streak} (najlepsza ${st.best}), wygrane ${st.won}/${st.played}.` : ""}</p></div></div>
+      <button class="gm-btn" id="gmNext">${GS.mode === "daily" ? "Zagraj w trybie losowym" : "Kolejny zawodnik"}</button>${GS.mode === "daily" ? "" : `<button class="gm-btn ghost" id="gmDaily">Zagadka dnia</button>`}</div>` : "";
+  const hintBtns = !GS.done ? `<div class="gm-hint">${[4, 7].map((n, i) => `<button data-h="${i}" ${GS.guesses.length < n || GS.hints.length > i ? "disabled" : ""}>${GS.hints.length > i ? "Podpowiedź użyta" : GS.guesses.length < n ? `Podpowiedź po ${n}. próbie` : "Odkryj kategorię (−150 pkt)"}</button>`).join("")}</div>` : "";
+  app.innerHTML = `<div class="card"><div class="gm-top"><div class="gm-ring" style="--p:${(left / GMAX) * 100}"><b>${GS.done ? (GS.won ? "✓" : "✗") : left}</b></div>
+      <div><h3 style="margin:0">Tajemniczy zawodnik</h3><p class="mini" style="margin:3px 0 0">${GS.done ? "Koniec gry" : `Zostało ${left} ${left === 1 ? "próba" : left < 5 ? "próby" : "prób"}`} · ${esc(COMPS[COMP].name)}</p></div>
+      <div class="gm-modes"><button data-m="daily" class="${GS.mode === "daily" ? "on" : ""}">Dnia</button><button data-m="free" class="${GS.mode === "free" ? "on" : ""}">Losowy</button></div></div>
+      <div class="gm-heads">${GCAT.map((c) => `<span>${c}</span>`).join("")}</div>${mystery}
+      ${GS.done ? "" : `<div class="gm-in"><input id="gmQ" placeholder="Wpisz nazwisko zawodnika…" autocomplete="off" aria-label="Zgadnij zawodnika"><div class="gm-sug" id="gmS" hidden></div></div>`}${hintBtns}</div>
+    ${end}${rows ? `<div class="card">${rows}</div>` : ""}
+    <details class="card"><summary style="cursor:pointer;font-weight:700">Jak grać</summary><ul class="mini" style="margin:10px 0 0;padding-left:18px;line-height:1.5">
+      <li>Wpisz dowolnego zawodnika z kadr ${esc(COMPS[COMP].name)}, a zobaczysz jego narodowość, klub, pozycję, wiek, numer i wartość rynkową.</li>
+      <li>Zielone pole to pełna zgodność. Żółte to blisko: pozycja z tej samej formacji, wiek lub numer różny o najwyżej 2, wartość najwyżej 2 razy inna.</li>
+      <li>Strzałka pokazuje kierunek: 24↑ znaczy, że szukany jest starszy.</li>
+      <li>Masz ${GMAX} prób. Po 4. i 7. próbie możesz odkryć jedną nieznaną kategorię, ale obniża to wynik.</li>
+      <li>Zagadka dnia jest jedna na dobę (dla każdych rozgrywek osobno), tryb losowy jest bez limitu.</li></ul></details>`;
+  GS.justGuessed = false;
+  app.querySelectorAll(".gm-modes button").forEach((b) => b.onclick = () => { gNew(b.dataset.m); gRender(); });
+  app.querySelectorAll(".gm-hint button").forEach((b) => b.onclick = () => {
+    const hidden = [0, 1, 2, 3, 4, 5].filter((k) => !known.has(k)); if (!hidden.length) return;
+    GS.hints.push(hidden[Math.floor(Math.random() * hidden.length)]); gSave(); gRender(); });
+  const nx = $("#gmNext"); if (nx) nx.onclick = () => { gNew("free"); gRender(); };
+  const dl = $("#gmDaily"); if (dl) dl.onclick = () => { gNew("daily"); gRender(); };
+  applyCrests();
+  const q = $("#gmQ"), sg = $("#gmS"); if (!q) return;
+  const pick = (id) => { if (GS.guesses.includes(id)) return; GS.guesses.push(id); GS.won = id === GS.t.id; GS.done = GS.won || GS.guesses.length >= GMAX; GS.justGuessed = true; gSave(); if (GS.done) gFinish(); gRender(); if (!GS.done) $("#gmQ")?.focus(); };
+  const show = () => { const v = gNorm(q.value.trim()); if (v.length < 2) { sg.hidden = true; return; }
+    const hits = GD.players.filter((p) => !GS.guesses.includes(p.id) && gNorm(p.name).split(/[\s-]+/).some((w) => w.startsWith(v)) || gNorm(p.name).startsWith(v)).filter((p) => !GS.guesses.includes(p.id)).slice(0, 8);
+    sg.innerHTML = hits.length ? hits.map((p) => `<button data-id="${p.id}">${badge(p.club, 20)}${esc(p.name)}<small>${esc(GPOS[p.pos] || p.grp)}</small></button>`).join("") : `<p class="mini" style="margin:0;padding:10px 12px">Brak zawodnika o takim nazwisku</p>`;
+    sg.hidden = false; applyCrests(); sg.querySelectorAll("button").forEach((b) => b.onclick = () => pick(b.dataset.id)); };
+  q.oninput = show;
+  q.onkeydown = (e) => { if (e.key === "Enter") { const b = sg.querySelector("button"); if (b && !sg.hidden) pick(b.dataset.id); } else if (e.key === "ArrowDown") { sg.querySelector("button")?.focus(); e.preventDefault(); } };
+}
+async function showGame() {
+  loading("Ładuję zawodników…");
+  try { if (!GD || GD.comp !== COMP) GD = await api("/api/game"); } catch (e) { fail(e); return; }
+  if (view !== "game") return;
+  if (!GS || GS.compKey !== COMP) { gNew("daily"); GS.compKey = COMP; }
+  gRender();
+}
+async function showNba() {
+  app.innerHTML = `<p class="mut">Ładuję NBA…</p>`;
+  let d; try { d = await api("/api/nba"); } catch (e) { app.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  if (view !== "nba") return;
+  if (d.loading) {
+    app.innerHTML = `<div class="card"><h3 style="margin-top:0">NBA: zbieram historię</h3><p class="mini" style="margin:0">Pobieram z ESPN wyniki i przedmeczowe kursy od sezonu 2018/19 (${d.games} meczów w bazie${d.scan?.upTo ? `, przejrzane do ${d.scan.upTo}` : ""}). Zajmie to kilka minut, strona odświeży się sama.</p></div>`;
+    timer = setTimeout(() => view === "nba" && showNba(), 20000); return;
+  }
+  const B = d.backtest, pcs = (x) => (x == null ? "–" : (x >= 0 ? "+" : "") + (x * 100).toFixed(1).replace(".", ",") + "%");
+  const ci = (x) => (x.lo == null ? "" : ` <span class="mini">(95%: ${pcs(x.lo)} do ${pcs(x.hi)})</span>`), tm = (t) => new Date(t * 1000).toLocaleString("pl-PL", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+  const verdict = (T) => T.n < 30 ? "Za mało zakładów, żeby cokolwiek ocenić." : T.lo > 0 ? "Zysk z przedziałem ufności powyżej zera: sygnał przewagi (przeszłość niczego nie gwarantuje)." : T.hi < 0 ? "Wyraźna strata: brak przewagi nad bukmacherem." : T.roi < 0 ? `Strata średnio ${pcs(-T.roi).replace("+", "")} na zakładzie, w granicach przypadku: brak dowodu przewagi.` : "Lekki plus, ale w granicach przypadku: brak dowodu przewagi.";
+  const games = d.matches.map((m) => {
+    const vb = m.value.length ? m.value.map((x) => `<span>${esc(x.label)}<b>${odd(x.odds)}</b><i>EV ${pcs(x.ev)}</i></span>`).join("") : "";
+    return `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px"><b>${esc(m.away)} @ ${esc(m.home)}</b><span class="mini">${tm(m.t)}</span></div>
+      <p class="mini" style="margin:6px 0 0">Model: ${esc(m.home)} ${Math.round(m.exp.home)} – ${Math.round(m.exp.away)} ${esc(m.away)}${m.src ? ` · kursy: ${esc(m.src)}` : " · brak kursów"}</p>
+      ${(m.main || []).map((x) => `<div class="tr" style="grid-template-columns:1fr auto auto"><span>${esc(x.label)}</span><b>${odd(x.odds)}</b><span class="mini">model ${pcx(x.pm)} · rynek ${pcx(x.pmk)}</span></div>`).join("")}
+      ${vb ? `<p class="mini" style="margin:8px 0 0">Dodatnia wartość oczekiwana według reguły z testu:</p><div class="mkc">${vb}</div>` : m.main?.length ? `<p class="mini" style="margin:8px 0 0">Żadne zdarzenie nie przekracza progów EV.</p>` : ""}</div>`;
+  }).join("");
+  const mk = Object.entries(B.markets).map(([k, M]) => { const T = M.test;
+    return `<div class="card"><h3 style="margin-top:0">${esc(M.name)}</h3>
+      <p class="mini" style="margin:0">Reguła: szansa = ${Math.round(M.chosen.w * 100)}% model + ${100 - Math.round(M.chosen.w * 100)}% rynek, zakład gdy EV &gt; ${pcs(M.chosen.th)} (wybrane na ${B.trainSeasons}).</p>
+      <div class="tr" style="grid-template-columns:1fr auto"><span>Zakłady w ${B.testSeasons}</span><b>${T.n}</b></div>
+      <div class="tr" style="grid-template-columns:1fr auto"><span>Trafione</span><b>${T.won} (${pcx(T.acc)}), śr. kurs ${T.avgOdds ? odd(T.avgOdds) : "–"}</b></div>
+      <div class="tr" style="grid-template-columns:1fr auto"><span>ROI${ci(T)}</span><b>${pcs(T.roi)}</b></div>
+      <div class="tr" style="grid-template-columns:1fr auto"><span>Sam model${ci(M.pureModel)}</span><b>${pcs(M.pureModel.roi)}</b></div>
+      <p style="margin:8px 0 0;font-size:13.5px"><b>${verdict(T)}</b></p>
+      <p class="mini" style="margin:6px 0 0">Log loss (niżej = trafniej): rynek ${M.quality.market.logloss?.toFixed(3)}, model ${M.quality.model.logloss?.toFixed(3)}. Sezony: ${T.bySeason.map((x) => `${x.season} ${pcs(x.roi)}`).join(", ")}.</p></div>`; }).join("");
+  app.innerHTML = `<div class="card"><h3 style="margin-top:0">NBA: value betting</h3><p class="mini" style="margin:0">Model ratingów ataku i obrony (punkty z rozkładu normalnego, waga świeżości) liczy szanse na zwycięzcę, handicap i sumę punktów, a potem porównuje je z kursami Superbet (gdy ich brak: z kursami z ESPN). Pokazuję zdarzenia z dodatnią wartością oczekiwaną według reguł sprawdzonych w teście wstecznym poniżej.</p></div>
+    <h2 style="margin:18px 0 8px">Najbliższe mecze</h2>${games || `<p class="mini">Brak meczów w najbliższych 3 dniach.</p>`}
+    <h2 style="margin:18px 0 8px">Test wsteczny</h2>
+    <p class="mini" style="margin:0 0 8px">${B.games} meczów (${B.withOdds} z kursami) z sezonów ${B.seasons[0]}–${B.seasons.at(-1)}. Każdy mecz typowany wyłącznie na podstawie wcześniejszych. Stawka 1 j. na zakład, kursy przedmeczowe z ESPN.</p>
+    ${mk}<p class="mini">18+. Hazard może uzależniać. To analiza statystyczna, nie porada do gry.</p>`;
+}
+function vbCard(V) {
+  const B = V.backtest, T = B.test, pcs = (x) => (x == null ? "–" : (x >= 0 ? "+" : "") + (x * 100).toFixed(1).replace(".", ",") + "%");
+  const ci = (x) => (x.lo == null ? "" : ` <span class="mini">(95%: ${pcs(x.lo)} do ${pcs(x.hi)})</span>`);
+  const sig = T.lo != null && T.lo > 0, neg = T.hi != null && T.hi < 0;
+  const verdict = sig ? "W latach testowych reguła dawała zysk, a przedział ufności jest powyżej zera. To mocny sygnał, ale przeszłość niczego nie gwarantuje."
+    : neg ? "W latach testowych reguła wyraźnie traciła: model nie znajduje realnej przewagi nad kursami."
+    : T.roi < 0 ? `W latach testowych reguła traciła średnio ${pcs(-T.roi).replace("+", "")} na zakładzie. Przy tej liczbie zakładów nie da się wykluczyć przypadku, ale nie ma żadnego dowodu przewagi nad bukmacherem.`
+    : "Wynik w latach testowych mieści się w granicach przypadku: nie da się powiedzieć, że model ma przewagę nad bukmacherem.";
+  const vb = V.matches.flatMap((m) => m.value.map((x) => ({ ...x, m })));
+  const up = vb.length ? vb.map((x) => `<div class="tr" data-id="${x.m.id}" style="grid-template-columns:1fr auto auto"><span>${esc(x.m.home)} – ${esc(x.m.away)}<br><b>${esc(x.label)}</b> <span class="mini">${fmtDay(x.m.kickoff)}</span></span><span><b>${odd(x.odds)}</b></span><span class="mini">EV ${pcs(x.ev)}<br>model ${pcx(x.pm)} · rynek ${pcx(x.pmk)}</span></div>`).join("")
+    : `<p class="mini" style="margin:0">Na najbliższe mecze żadne zdarzenie 1X2 nie przekracza progu EV ${pcs(B.chosen.th)}.</p>`;
+  const seasons = T.bySeason.map((s) => `<div class="tr" style="grid-template-columns:1fr auto auto"><span>${s.season}</span><span class="mini">${s.n} zakładów, trafione ${s.won}</span><b>${pcs(s.roi)}</b></div>`).join("");
+  const ths = B.thresholds.map((t) => `<div class="tr" style="grid-template-columns:1fr auto auto"><span>EV powyżej ${pcs(t.th)}</span><span class="mini">${t.n} zakł., śr. kurs ${t.avgOdds ? odd(t.avgOdds) : "–"}</span><b>${pcs(t.roi)}</b></div>`).join("");
+  return `<div class="card"><h3 style="margin-top:0">Value betting 1X2</h3>
+    <p class="mini" style="margin:0">Model Poissona (Dixon-Coles, siła ataku i obrony z wagą świeżości) liczy szanse 1X2 i porównuje je z kursami. Zakład ma dodatnią wartość oczekiwaną (EV), gdy szansa × kurs &gt; 1. Szansa to mieszanka: ${Math.round(B.chosen.w * 100)}% model, ${100 - Math.round(B.chosen.w * 100)}% rynek, próg EV ${pcs(B.chosen.th)} (oba wybrane na sezonach ${B.trainSeasons}).</p>
+    <h3>Na najbliższe mecze (kursy Superbet)</h3>${vb.length ? `<p class="mini" style="margin:0 0 6px">Zdarzenia, które reguła by dziś wskazała. Przeczytaj test wsteczny poniżej, zanim potraktujesz je poważnie.</p>` : ""}${up}
+    <h3>Test wsteczny ${B.testSeasons}</h3>
+    <div class="tr" style="grid-template-columns:1fr auto"><span>Zakłady (płaska stawka 1 zł, średnie kursy zamknięcia)</span><b>${T.n}</b></div>
+    <div class="tr" style="grid-template-columns:1fr auto"><span>Trafione</span><b>${T.won} (${pcx(T.acc)}) przy śr. kursie ${T.avgOdds ? odd(T.avgOdds) : "–"}</b></div>
+    <div class="tr" style="grid-template-columns:1fr auto"><span>ROI${ci(T)}</span><b>${pcs(T.roi)}</b></div>
+    <div class="tr" style="grid-template-columns:1fr auto"><span>Bilans</span><b>${T.profit >= 0 ? "+" : ""}${T.profit.toFixed(1).replace(".", ",")} zł</b></div>
+    <div class="tr" style="grid-template-columns:1fr auto"><span>To samo przy najwyższym kursie na rynku${ci(B.testMax)}</span><b>${pcs(B.testMax.roi)}</b></div>
+    <div class="tr" style="grid-template-columns:1fr auto"><span>Sam model, bez mieszania z rynkiem${ci(B.pureModel)}</span><b>${pcs(B.pureModel.roi)}</b></div>
+    <p style="margin:10px 0 0;font-size:13.5px"><b>${verdict}</b></p>
+    <h3>Sezon po sezonie</h3>${seasons}
+    <h3>Inne progi EV (te same lata)</h3>${ths}
+    <p class="mini" style="margin:10px 0 0">Trafność prognoz w latach testowych (log loss, niżej = lepiej): rynek ${B.quality.market.logloss.toFixed(3)}, model ${B.quality.model.logloss.toFixed(3)}. Dane: ${B.matches} meczów z ${B.seasons} sezonów (football-data.co.uk). Tylko 1X2, bo dla innych rynków nie ma historycznych kursów. 18+. Hazard może uzależniać.</p></div>`;
+}
+async function vbLoad() {
+  const box = document.getElementById("vbbox"); if (!box) return;
+  try { const V = await api("/api/value"); if (!document.getElementById("vbbox")) return; box.innerHTML = vbCard(V); box.querySelectorAll(".tr[data-id]").forEach((el) => el.onclick = () => openMatch(el.dataset.id)); }
+  catch (e) { box.innerHTML = `<div class="card"><h3 style="margin-top:0">Value betting 1X2</h3><p class="err">${esc(e.message)}</p></div>`; }
+}
+function sbStatsCard(x) {
+  if (!x || !x.n) return `<div class="card"><h3 style="margin-top:0">Wybory z oferty Superbet</h3><p class="mini" style="margin:0">Jeszcze żaden wybór nie został rozliczony. Wynik pojawi się tu po pierwszych meczach.</p></div>`;
+  return `<div class="card"><h3 style="margin-top:0">Wybory z oferty Superbet: wyniki</h3>
+    <div class="tr" style="grid-template-columns:1fr auto"><span>Rozliczone wybory</span><b>${x.n}</b></div>
+    <div class="tr" style="grid-template-columns:1fr auto"><span>Weszło</span><b>${x.won} (${pcx(x.acc)})</b></div>
+    <div class="tr" style="grid-template-columns:1fr auto"><span>Średni kurs</span><b>${odd(x.avgOdds)}</b></div>
+    <div class="tr" style="grid-template-columns:1fr auto"><span>Bilans przy stawce 1 zł na każdy wybór</span><b>${x.balance >= 0 ? "+" : ""}${x.balance.toFixed(2).replace(".", ",")} zł</b></div>
+    <p class="mini" style="margin:8px 0 0">Bilans pokazuje, czy wybory w ogóle mają sens: przy trafności poniżej 1/średni kurs wychodzi się na minus.</p></div>`;
+}
+function tipCard(d, hn, an) {
+  const t = d.tip; if (!t) return "";
+  const rel = (x) => { const v = Math.round((Math.exp(x) - 1) * 100); return (v >= 0 ? "+" : "") + v + "%"; };
+  const side = (s) => `<div><b style="font-size:13px">${tn(s.name)}</b><div class="mini" style="line-height:1.7">kadra (top 18): <b style="color:var(--txt)">${mlnE(s.mv)}</b><br>atak: <b style="color:var(--txt)">${s.att == null ? "–" : rel(s.att)}</b> · obrona: <b style="color:var(--txt)">${s.def == null ? "–" : rel(s.def)}</b></div></div>`;
+  return `<div class="card tipc"><h3 style="margin-top:0">Typ AI</h3>
+    <div class="tipm"><div><span class="mini">typ</span><b>${t.pick}</b><span class="mini">${pick3[t.pick]}</span></div><div><span class="mini">najbardziej prawdopodobny wynik</span><b>${t.score.join(":")}</b><span class="mini">oczekiwane gole ${t.xg.map((x) => x.toFixed(1).replace(".", ",")).join(" – ")}</span></div></div>
+    ${probBar(t, hn, an)}
+    <div class="grid2" style="margin-top:12px">${side(d.home)}${side(d.away)}</div>
+    <p class="mini" style="margin:10px 0 0">Atak i obrona to siła drużyny w tym sezonie względem przeciętnej (po uwzględnieniu rywali), a wartość kadry pomaga, gdy meczów jest mało. Przewaga własnego boiska: ${rel(Math.log(1 + d.homeAdv))} goli.
+      ${t.saved ? `Typ jest zapisany (ostatnia aktualizacja ${new Date(t.savedAt).toLocaleString("pl-PL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}) i zamyka się godzinę przed meczem, a potem trafia do statystyk.` : "To typ wstępny: zapisze się do statystyk w tygodniu przed meczem."}
+      To statystyczna prognoza, nie porada do zakładów.</p></div>`;
+}
+
+function learnCard(Lr) {
+  if (!Lr) return "";
+  const head = `<div class="card"><h3 style="margin-top:0">Jak model się uczy</h3>`;
+  const base = `<p class="mini" style="margin:0">Co kolejkę model przelicza się na wszystkich rozegranych meczach, a nowsze liczą się bardziej. Dodatkowo co kilka dni sam dostraja swoje ustawienia i sprawdza, czy jego procenty pokrywają się z rzeczywistością.</p>`;
+  if (!Lr.at) return head + base + `<p class="mini" style="margin:8px 0 0">${Lr.running ? "Pierwsze dostrajanie trwa…" : "Pierwsze dostrajanie ruszy, gdy zbierze się co najmniej 60 rozegranych meczów."}</p></div>`;
+  const dt = new Date(Lr.at).toLocaleDateString("pl-PL", { day: "numeric", month: "long" }), c = Lr.cal || { a: 1, bx: 0 };
+  const calTxt = c.a === 1 && c.bx === 0 ? "Procenty modelu zgadzają się z rzeczywistością na tyle dobrze, że nie wymagają korekty."
+    : [c.a < 0.97 ? "Model był zbyt pewny siebie, więc ściągam jego procenty ku środkowi." : c.a > 1.03 ? "Model był zbyt ostrożny, więc wyostrzam jego procenty." : "", c.bx > 0.03 ? "Remisy padały częściej, niż zakładał, więc podbijam ich szanse." : c.bx < -0.03 ? "Remisy padały rzadziej, niż zakładał, więc obniżam ich szanse." : ""].filter(Boolean).join(" ");
+  const tune = Lr.tuneAdopted === false || !(Lr.history && Lr.history[0]?.tuneAdopted) ? "Ustawienia modelu bez zmian, bo żadna zmiana nie poprawiała wyników na tyle, żeby warto ją wprowadzić." : `Ustawienia zmienione: średni błąd prognoz spadł z ${Lr.before.toFixed(3)} do ${Lr.after.toFixed(3)} (mniej = lepiej).`;
+  const bins = (Lr.bins || []).map((b) => `<div class="tr" style="grid-template-columns:1fr auto auto"><span>gdy model daje ${Math.round(b.from * 100)}–${Math.round(Math.min(b.to, 1) * 100)}%</span><span class="mini">trafia w <b style="color:var(--txt)">${pct(b.hit)}</b></span><span class="mini" style="min-width:48px;text-align:right">${b.n} meczów</span></div>`).join("");
+  return head + base + `<p style="margin:10px 0 0;font-size:14px;line-height:1.5">${calTxt}</p><p class="mini" style="margin:6px 0 0">${tune}</p>${bins ? `<h3>Czy procenty się zgadzają</h3>${bins}` : ""}<p class="mini" style="margin:8px 0 0">Ostatnie uczenie: ${dt}, na ${Lr.n} rozegranych meczach z 4 rozgrywek. Uczy się na teście wstecznym, czyli na tym, jak model typowałby każdy mecz, znając tylko wcześniejsze.</p></div>`;
+}
+async function showTips() {
+  try {
+    app.innerHTML = pills() + `<p class="mut">Ładuję typy…</p>`; bindPills();
+    const d = await api("/api/tips");
+    if (tabMode !== "tips" || view !== "table") return;
+    const L = d.live, B = d.backtest;
+    const row = (t) => `<div class="tr" data-id="${t.id}"><div class="tt2">${badge(t.home, 20)}<span>${esc(t.home)}</span></div><div class="tt2">${badge(t.away, 20)}<span>${esc(t.away)}</span></div>
+      <div class="tv">${t.res ? `<b>${t.res.join(":")}</b>` : `<span class="mini">${fmtDay(Date.parse(t.kickoff) / 1000)}</span>`}<div class="${t.res ? (t.correct ? "ok" : "no") : ""}">typ ${t.pick} · ${t.score.join(":")}${t.res ? (t.correct ? " ✓" : " ✗") : ` · ${pct(t.pick === "1" ? t.p1 : t.pick === "2" ? t.p2 : t.px)}`}</div></div></div>`;
+    const bars = B.rounds.map((r) => `<div title="Kolejka ${r.round}: ${r.hit}/${r.n}" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px"><div style="width:100%;height:${Math.max(3, (r.hit / r.n) * 64)}px;background:${r.hit / r.n >= 0.5 ? "var(--acc)" : "rgba(238,243,234,.3)"};border-radius:3px 3px 0 0"></div><span class="mini" style="font-size:10px">${r.round}</span></div>`).join("");
+    app.innerHTML = pills() + `
+      <div class="card"><h3 style="margin-top:0">Skuteczność typów na żywo</h3>
+        ${!d.db ? `<p class="mini" style="margin:0">Zapisywanie typów jest wyłączone (brak bazy danych).</p>` : L.n ? `<div class="kpis"><div class="kpi"><b>${pct(L.hit / L.n)}</b><span>trafionych (${L.hit} z ${L.n})</span></div><div class="kpi"><b>${pct(L.exact / L.n)}</b><span>dokładny wynik</span></div><div class="kpi"><b>${pct(L.baseHome)}</b><span>„zawsze gospodarz”</span></div><div class="kpi"><b>${L.brier.toFixed(2).replace(".", ",")}</b><span>Brier (mniej = lepiej)</span></div></div>
+          <p class="mini" style="margin:10px 0 0">Liczą się tylko typy zapisane przed meczem (zamykane godzinę przed startem), od ${fmtDate(d.since)}.</p>`
+          : `<p class="mini" style="margin:0">Typy zapisują się przed meczami od ${d.since ? fmtDate(d.since) : "teraz"}. Pierwsze rozliczą się po najbliższych meczach. Do tego czasu skuteczność pokazuje test wsteczny poniżej.</p>`}</div>
+      <div class="card"><h3 style="margin-top:0">Test wsteczny tego sezonu</h3>
+        <div class="kpis"><div class="kpi"><b>${pct(B.acc)}</b><span>trafionych (${B.hit} z ${B.n})</span></div><div class="kpi"><b>${pct(B.exact)}</b><span>dokładny wynik</span></div><div class="kpi"><b>${pct(B.baseHome)}</b><span>„zawsze gospodarz”</span></div><div class="kpi"><b>${pct(B.baseValue)}</b><span>„wygra droższa kadra”</span></div></div>
+        ${B.rounds.length ? `<div style="display:flex;gap:4px;align-items:flex-end;height:86px;margin-top:14px">${bars}</div><p class="mini" style="margin:4px 0 0">Trafność w kolejnych kolejkach (żółte: co najmniej połowa).</p>` : ""}
+        <p class="mini" style="margin:8px 0 0">Model typuje każdą kolejkę, znając tylko mecze rozegrane wcześniej. Parametry modelu dobrano jednak na tych samych meczach, więc wynik na żywo może wyjść trochę słabiej.</p></div>
+      ${COMP === "PL1" ? `<div id="vbbox"><div class="card"><h3 style="margin-top:0">Value betting 1X2</h3><p class="mini" style="margin:0">Liczę test wsteczny na 14 sezonach Ekstraklasy…</p></div></div>` : ""}
+      ${sbStatsCard(d.sb)}
+      ${mkStatsCard(d.markets)}
+      ${learnCard(d.learn)}
+      ${d.upcoming.length ? `<div class="card"><h3 style="margin-top:0">Najbliższe typy</h3>${d.upcoming.map(row).join("")}</div>` : ""}
+      ${d.recent.length ? `<div class="card"><h3 style="margin-top:0">Rozliczone typy</h3>${d.recent.map(row).join("")}</div>` : ""}
+      <p class="mini">Typ AI to model statystyczny (rozkład Poissona z poprawką Dixona-Colesa): siła ataku i obrony drużyn z tego sezonu, przewaga własnego boiska i wartość kadr z Transfermarktu. Nie uwzględnia składów, kontuzji ani motywacji. To prognoza, nie porada do zakładów.</p>`;
+    bindPills(); document.querySelectorAll(".tr[data-id]").forEach((el) => el.onclick = () => openMatch(el.dataset.id));
+    if (COMP === "PL1") vbLoad();
+  } catch (e) { app.innerHTML = pills() + `<p class="err">${esc(e.message)}</p>`; bindPills(); }
+}
+
+
+// ---------- powiadomienia push ----------
+const pushOk = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+async function pushPost(path, body) {
+  const r = await fetch(API_BASE + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "Błąd " + r.status); return j;
+}
+async function pushSub() { if (!pushOk()) return null; const reg = await navigator.serviceWorker.ready; return reg.pushManager.getSubscription(); }
+async function pushEnable() {
+  if (await Notification.requestPermission() !== "granted") throw new Error("Powiadomienia są zablokowane w ustawieniach przeglądarki.");
+  const reg = await navigator.serviceWorker.ready, { key } = await (await fetch(API_BASE + "/api/push/key")).json();
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)) });
+  return pushPost("/api/push/test", { subscription: sub.toJSON() });
+}
+async function pushDisable() { const sub = await pushSub(); if (sub) { await pushPost("/api/push/unsubscribe", { subscription: sub.toJSON() }).catch(() => {}); await sub.unsubscribe(); } }
+async function pushCard() {
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent), standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  let inner;
+  if (!pushOk()) inner = `<p class="mini" style="margin:0">${ios && !standalone ? "Na iPhonie dodaj aplikację do ekranu początkowego (Udostępnij → Do ekranu początkowego), potem włączysz tu powiadomienia." : "Ta przeglądarka nie obsługuje powiadomień."}</p>`;
+  else if (Notification.permission === "denied") inner = `<p class="mini" style="margin:0">Powiadomienia są zablokowane w ustawieniach przeglądarki dla tej strony.</p>`;
+  else {
+    const on = !!(await pushSub().catch(() => null)) && Notification.permission === "granted";
+    inner = `<p class="mini" style="margin:0 0 10px">Typ AI godzinę przed meczem i podsumowanie po rozliczeniu, na telefon, nawet gdy aplikacja jest zamknięta.</p><button class="btn ${on ? "" : "pri"}" id="pushbtn">${on ? "Wyłącz powiadomienia" : "Włącz powiadomienia"}</button> <span class="mini" id="pushmsg"></span>`;
+  }
+  return `<div class="card"><h3 style="margin-top:0">Powiadomienia o typach</h3>${inner}</div>`;
+}
+function pushBind(rerender) {
+  const b = document.getElementById("pushbtn"); if (!b) return;
+  b.onclick = async () => {
+    b.disabled = true; const m = document.getElementById("pushmsg");
+    try { if (b.textContent.startsWith("Wyłącz")) await pushDisable(); else { const r = await pushEnable(); if (m && !r.ok) m.textContent = "Zapisano, ale testowe powiadomienie nie dotarło."; } rerender(); }
+    catch (e) { b.disabled = false; if (m) m.textContent = e.message; }
+  };
+}
+
+// ---------- prognozy ----------
+let fcFilter = "all";
+async function showForecasts(silent) {
+  if (!silent) loading("Ładuję prognozy…");
+  try {
+    const [d, ts] = await Promise.all([api("/api/forecasts"), api("/api/tips").catch(() => null)]);
+    if (view !== "fc") return;
+    let h = `<h2 style="margin:6px 0 4px">Prognozy</h2><p class="mini" style="margin:0 0 14px">Typ modelu na każdy mecz najbliższego tygodnia i krótkie uzasadnienie, dlaczego taki.</p>`;
+    if (ts && ts.backtest) {
+      const L = ts.live, B = ts.backtest, live = L && L.n > 0, S = live ? L : B;
+      const acc = live ? L.hit / L.n : B.acc, ex = live ? L.exact / L.n : B.exact, base = live ? L.baseHome : B.baseHome;
+      h += `<div class="card"><h3 style="margin-top:0">Skuteczność typów</h3><div class="kpis" style="grid-template-columns:repeat(3,1fr)"><div class="kpi"><b>${pct(acc)}</b><span>trafionych (${S.hit} z ${S.n})</span></div><div class="kpi"><b>${pct(ex)}</b><span>dokładny wynik</span></div>${base != null ? `<div class="kpi"><b>${pct(base)}</b><span>„zawsze gospodarz”</span></div>` : ""}</div><p class="mini" style="margin:10px 0 0">${live ? `Typy zapisane przed meczami, rozliczone po ich zakończeniu.` : `Typy na żywo jeszcze się rozliczają, więc to test wsteczny tego sezonu.`} <a href="#" id="fcst" style="color:var(--acc)">Pełne statystyki ›</a></p></div>`;
+    }
+    if (!d.db) h += `<div class="card"><p class="mut" style="margin:0">Prognozy są wyłączone (brak bazy danych).</p></div>`;
+    else if (!d.matches.length) h += `<div class="card"><p class="mut" style="margin:0">W najbliższym tygodniu nie ma meczów ${COMPS[COMP].gen}.${d.nextMatch ? ` Następny mecz: ${esc(fmtDay(d.nextMatch))}. Prognozy pojawią się tydzień przed nim.` : ""}</p></div>`;
+    else {
+      const conf = (m) => Math.max(m.p1, m.px, m.p2);
+      h += `<div class="tabs2" id="fcf" style="margin:0 0 12px"><button data-f="all" class="${fcFilter === "all" ? "on" : ""}">Wszystkie (${d.matches.length})</button><button data-f="top" class="${fcFilter === "top" ? "on" : ""}">Najpewniejsze</button></div>`;
+      let list = d.matches;
+      if (fcFilter === "top") {
+        list = [...d.matches].sort((a, b) => conf(b) - conf(a));
+        const strong = list.filter((m) => conf(m) >= 0.55); list = (strong.length ? strong : list).slice(0, 6);
+        h += `<p class="mini" style="margin:-4px 0 10px">Mecze, w których model ma największą przewagę wybranego wyniku (od najwyższego prawdopodobieństwa).</p>`;
+      }
+      let day = "";
+      for (const m of list) {
+        const ts = Date.parse(m.kickoff) / 1000, dd = fmtDay(ts);
+        if (fcFilter === "all" && dd !== day) { day = dd; h += `<div class="day">${esc(dd)}</div>`; }
+        const why = m.reason ? `<p class="why">${esc(m.reason)}</p>`
+          : m.staleReason ? `<p class="why">${esc(m.staleReason)}</p><p class="mini" style="margin:4px 0 0">Typ się zmienił, AI poprawia uzasadnienie…</p>`
+          : d.ai ? `<p class="why mut">AI pisze uzasadnienie… <span class="dots"></span></p>` : "";
+        h += `<div class="card fcard" data-id="${m.id}">
+          <div class="mini">${fcFilter === "top" ? esc(dd) + ", " : ""}${fmtTime(ts)}${m.started ? " · mecz już się rozpoczął" : ""}</div>
+          <div class="fct"><div class="ft">${badge(m.home, 30)}<b>${esc(m.home)}</b></div><div class="pk"><span>typ</span><b>${m.pick}</b><span>${m.score.join(":")}</span></div><div class="ft r"><b>${esc(m.away)}</b>${badge(m.away, 30)}</div></div>
+          ${probBar(m, m.home, m.away)}${sbChip(m.sb)}${mkChips(m.mk)}${why}<div class="lnk">Szczegóły meczu ›</div></div>`;
+      }
+    }
+    h += await pushCard();
+    h += `<p class="mini">Typ wylicza model statystyczny z wyników tego sezonu i wartości kadr. Uzasadnienia pisze AI na podstawie tych samych danych, więc może się pomylić w szczegółach. Nie zna składów ani kontuzji. To prognoza, nie porada do zakładów.</p>`;
+    app.innerHTML = h;
+    pushBind(() => showForecasts(true));
+    document.querySelectorAll("#fcf button").forEach((b) => b.onclick = () => { fcFilter = b.dataset.f; showForecasts(true); });
+    const st = document.getElementById("fcst"); if (st) st.onclick = (e) => { e.preventDefault(); tabMode = "tips"; go("table"); };
+    document.querySelectorAll(".fcard[data-id]").forEach((el) => el.onclick = () => openMatch(el.dataset.id));
+    clearTimeout(timer);
+    if (d.pending && d.ai) timer = setTimeout(() => { if (view === "fc" && !document.hidden) showForecasts(true); }, 10000);
+  } catch (e) { if (!silent) fail(e); }
+}
 
 function incLine(i) {
   const home = i.isHome === true; let txt = null;
@@ -327,14 +906,49 @@ function incLine(i) {
   return `<div class="inc"><div class="h">${home ? txt : ""}</div><div class="mn">${i.time}'</div><div>${home ? "" : txt}</div></div>`;
 }
 const head = (e, mid) => `<div class="big"><div class="t">${badge(e.homeTeam?.name, 54)}<div class="n">${esc(e.homeTeam?.name)}</div></div><div class="s">${mid}</div><div class="t">${badge(e.awayTeam?.name, 54)}<div class="n">${esc(e.awayTeam?.name)}</div></div></div>`;
+
+// ---------- analiza meczu na żywo ----------
+function lvChart(line) {
+  if (!line || line.length < 2) return "";
+  const W = 300, H = 84, X = (t) => 4 + (t / Math.max(line[line.length - 1].t, 10)) * (W - 8), Y = (p) => 4 + (1 - p) * (H - 8);
+  const path = (k) => line.map((q, i) => (i ? "L" : "M") + X(q.t).toFixed(1) + " " + Y(q[k]).toFixed(1)).join(" ");
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;margin-top:6px"><line x1="4" x2="${W - 4}" y1="${Y(0.5)}" y2="${Y(0.5)}" stroke="rgba(238,243,234,.18)" stroke-dasharray="3 3"/>
+    <path d="${path("p1")}" fill="none" stroke="var(--acc)" stroke-width="2.2" stroke-linejoin="round"/><path d="${path("p2")}" fill="none" stroke="var(--blue)" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="${path("px")}" fill="none" stroke="rgba(238,243,234,.55)" stroke-width="1.5" stroke-dasharray="4 3"/></svg>`;
+}
+function lvCard(a) {
+  if (!a.live) return "";
+  const n = a.now, pre = a.pre, d = (x, y) => { const v = Math.round((x - y) * 100); return v === 0 ? "" : ` <span class="${v > 0 ? "ok" : "no"}" style="font-weight:700">${v > 0 ? "+" : ""}${v}</span>`; };
+  const nx = n.next, nm = (v) => pct(v), top = n.top[0], per = a.period === "ht" ? "przerwa" : a.minute + "'";
+  const xg = a.xgLive ? `<div class="kpi"><b>${a.xgLive[0].toFixed(1)} : ${a.xgLive[1].toFixed(1)}</b><span>xG ze strzałów</span></div>` : "";
+  const press = a.pressure == null ? "" : `<h3>Kto napiera</h3><div class="pb"><i style="width:${a.pressure * 100}%;background:var(--acc)"></i><i style="width:${(1 - a.pressure) * 100}%;background:var(--blue)"></i></div>
+    <div class="pbl"><span><b style="color:var(--acc)">${pct(a.pressure)}</b> ${esc(a.home)}</span><span style="text-align:right"><b style="color:var(--blue)">${pct(1 - a.pressure)}</b> ${esc(a.away)}</span></div>`;
+  const cm = a.comment, ai = cm?.text ? `<p class="why" style="margin-top:12px">${esc(cm.text)}</p>` : cm?.pending ? `<p class="why mut" style="margin-top:12px">AI pisze komentarz… <span class="dots"></span></p>` : "";
+  return `<div class="card"><h3 style="margin-top:0">Analiza na żywo · ${per}</h3>${probBar(n, a.home, a.away)}
+    <p class="mini" style="margin:8px 0 0">Przed meczem: ${pct(pre.p1)} / ${pct(pre.px)} / ${pct(pre.p2)} · zmiana: ${d(n.p1, pre.p1) || "0"} / ${d(n.px, pre.px) || "0"} / ${d(n.p2, pre.p2) || "0"} pkt proc.</p>
+    <div class="kpis" style="grid-template-columns:repeat(3,1fr);margin-top:12px"><div class="kpi"><b>${n.exp[0].toFixed(1)} : ${n.exp[1].toFixed(1)}</b><span>spodziewany wynik końcowy</span></div><div class="kpi"><b>${top.score.join(":")}</b><span>najbardziej prawdopodobny (${nm(top.p)})</span></div>${xg || `<div class="kpi"><b>${nm(n.over25)}</b><span>powyżej 2,5 gola</span></div>`}</div>
+    <p class="mini" style="margin:10px 0 0">Następny gol: ${esc(a.home)} ${nm(nx.home)} · ${esc(a.away)} ${nm(nx.away)} · bez gola ${nm(nx.none)}. Obie strzelą: ${nm(n.btts)}.</p>
+    ${press}<h3>Szanse w czasie</h3>${lvChart(a.timeline)}<div class="pbl" style="margin-top:2px"><span style="color:var(--acc)">— ${esc(a.home)}</span><span style="text-align:center">┄ remis</span><span style="text-align:right;color:var(--blue)">— ${esc(a.away)}</span></div>${ai}
+    <p class="mini" style="margin:12px 0 0">Model: oczekiwane gole z prognozy przed meczem rozłożone na minuty i skorygowane o to, jak drużyny faktycznie atakują (strzały, rożne), kartki czerwone i wynik. Minuta jest szacowana z godziny startu. Wykres w czasie uwzględnia wynik i kartki, a statystyki strzałów dopiero w ostatnim punkcie. To prognoza, nie porada do zakładów.${a.hasStats ? "" : " Statystyki meczu jeszcze się nie pojawiły, więc liczy się tylko wynik i czas."}</p></div>`;
+}
+async function lvRefresh(id) {
+  const box = document.getElementById("lvbox"); if (!box) { clearInterval(timer); timer = null; return; }
+  try { const a = await api(`/api/live-analysis/${id}`); if (!document.getElementById("lvbox")) return; box.innerHTML = a.live ? lvCard(a) : `<p class="mini">Mecz już nie trwa (${esc(a.status === "finished" ? "zakończony" : "jeszcze się nie zaczął")}).</p>`;
+    if (!a.live) { clearInterval(timer); timer = null; } else if (a.comment?.pending) setTimeout(() => lvRefresh(id), 6000); }
+  catch (e) { if (!box.querySelector(".card")) box.innerHTML = `<p class="mini">Analiza na żywo chwilowo niedostępna.</p>`; }
+}
+
 async function openMatch(id) {
   clearInterval(timer); timer = null; loading("Ładowanie meczu…"); window.scrollTo({ top: 0 });
   try {
-    const [ev, inc, stats, lu] = await Promise.all([api(`/api/event/${id}`), api(`/api/event/${id}/incidents`).catch(() => ({})), api(`/api/event/${id}/stats`).catch(() => ({})), api(`/api/event/${id}/lineups`).catch(() => ({}))]);
+    const [ev, inc, stats, lu, T] = await Promise.all([api(`/api/event/${id}`), api(`/api/event/${id}/incidents`).catch(() => ({})), api(`/api/event/${id}/stats`).catch(() => ({})), api(`/api/event/${id}/lineups`).catch(() => ({})),
+      String(id).startsWith("tm-") ? api(`/api/tip/${id}`).catch(() => null) : null]);
     const e = ev.event, played = ["inprogress", "finished"].includes(e.status?.type);
     if (!played && String(id).startsWith("tm-") && e.status?.type === "notstarted") return showPreview(id);
     let html = `<button class="btn back" id="bk">‹ Wróć</button><div class="card">${head(e, `${e.homeScore?.current ?? 0}:${e.awayScore?.current ?? 0}`)}
       <div class="sub">${esc(e.status?.description || "")} · ${esc(fmtDay(e.startTimestamp))} ${fmtTime(e.startTimestamp)}<br>${esc([e.venue?.stadium?.name, e.venue?.city?.name].filter(Boolean).join(", "))}${e.referee?.name ? " · sędzia: " + esc(e.referee.name) : ""}</div>`;
+    if (T?.tip?.saved) { const t = T.tip; html += `<div class="tl ${t.settled ? (t.correct ? "ok" : "no") : ""}" style="margin-top:10px;font-size:13px">Typ AI przed meczem: <b>${t.pick}</b> · ${t.score.join(":")} (${pct(t.p1)} / ${pct(t.px)} / ${pct(t.p2)})${t.settled ? (t.correct ? (t.exact ? " · trafiony co do wyniku ✓" : " · trafiony ✓") : " · nietrafiony ✗") : ""}</div>`; }
+    if (e.status?.type === "inprogress" && String(id).startsWith("tm-")) html += `<div id="lvbox" style="margin-top:12px"><p class="mini">Liczę analizę na żywo…</p></div>`;
     const lines = (inc.incidents || []).filter((i) => ["goal", "card"].includes(i.incidentType)).sort((a, b) => a.time - b.time).map(incLine).join("");
     if (lines) html += `<h3>Przebieg</h3>${lines}`;
     const grp = (stats.statistics || []).find((s) => s.period === "ALL")?.groups?.[0]?.statisticsItems || [];
@@ -342,6 +956,7 @@ async function openMatch(id) {
       return `<div class="st"><div class="l"><span>${esc(s.home)}</span><span class="mut">${esc(s.name)}</span><span>${esc(s.away)}</span></div><div class="b"><i style="width:${(h / t) * 100}%"></i></div></div>`; }).join("");
     if (lu.home?.players?.length) { const col = (t) => `<div><b>${esc(t.formation || "")}</b>` + t.players.filter((p) => !p.substitute).map((p) => `<div><span class="no">${p.shirtNumber ?? ""}</span>${esc(p.player.name)}</div>`).join("") + `</div>`; html += `<h3>Składy</h3><div class="lu">${col(lu.home)}${col(lu.away)}</div>`; }
     app.innerHTML = html + `</div>`; $("#bk").onclick = () => go(view);
+    if ($("#lvbox")) { lvRefresh(id); timer = setInterval(() => { if (!document.hidden) lvRefresh(id); }, 30000); }
   } catch (err) { fail(err); }
 }
 
@@ -352,7 +967,7 @@ function cmpRows(defs, A, B) {
 }
 async function showPreview(id, tries = 0) {
   try {
-    const [d, P] = await Promise.all([api(`/api/preview/${id}`), api("/api/profiles").catch(() => null)]);
+    const [d, P, T, M, SBD] = await Promise.all([api(`/api/preview/${id}`), api("/api/profiles").catch(() => null), api(`/api/tip/${id}`).catch(() => null), api(`/api/markets/${id}`).catch(() => null), api(`/api/sb/${id}`).catch(() => null)]);
     const e = d.event, hn = e.homeTeam.name, an = e.awayTeam.name;
     const formRow = (t) => `<div class="chips">${[...t.form].reverse().map((m) => `<div class="chip ${m.res}" title="${esc(m.opponent)} ${m.gf}:${m.ga}">${m.res}</div>`).join("")}</div>`;
     const tr = (t) => t.table ? `${t.table.position}. miejsce · ${t.table.points} pkt · bramki ${t.table.scoresFor}:${t.table.scoresAgainst}` : "";
@@ -361,6 +976,9 @@ async function showPreview(id, tries = 0) {
     const A = P?.ready && P.teams.find((t) => t.id === d.home.id), B = P?.ready && P.teams.find((t) => t.id === d.away.id);
     let h = `<button class="btn back" id="bk">‹ Wróć</button><div class="card">${head(e, fmtTime(e.startTimestamp))}<div class="sub">Zaplanowany · ${esc(fmtDay(e.startTimestamp))}</div>
       <div class="grid2" style="margin-top:12px"><div><div class="mini">${esc(tr(d.home))}</div>${formRow(d.home)}</div><div style="text-align:right"><div class="mini">${esc(tr(d.away))}</div><div class="chips" style="justify-content:flex-end">${[...d.away.form].reverse().map((m) => `<div class="chip ${m.res}" title="${esc(m.opponent)} ${m.gf}:${m.ga}">${m.res}</div>`).join("")}</div></div></div>`;
+    if (T?.tip) h += `</div>${tipCard(T, hn, an)}<div class="card">`;
+    if (SBD) h += `</div>${sbCard(SBD)}<div class="card">`;
+    if (M?.markets) h += `</div>${marketsCard(M)}<div class="card">`;
     if (A && B) {
       const keys = ["gf", "ga", "poss", "passAcc", "shots", "shotsAg", "corners", "fouls"], defs = keys.map((k) => P.defs.find((x) => x.key === k));
       h += `<h3>Jak grają – zestawienie</h3>${cmpRows(defs, A, B)}<div class="grid2" style="margin-top:10px"><div>${A.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div><div style="text-align:right">${B.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div></div>
@@ -390,32 +1008,32 @@ function timingSvg(tm, periods) {
   const max = Math.max(1, ...tm.scored, ...tm.conceded), W = 340, H = 130, bw = 20, gap = (W - 6 * bw * 2) / 6;
   let g = "";
   periods.forEach((p, i) => { const x = gap / 2 + i * (bw * 2 + gap), hs = (tm.scored[i] / max) * 84, hc = (tm.conceded[i] / max) * 84;
-    g += `<rect x="${x}" y="${100 - hs}" width="${bw - 2}" height="${hs}" rx="3" fill="#34d399"/><rect x="${x + bw}" y="${100 - hc}" width="${bw - 2}" height="${hc}" rx="3" fill="#f87171"/>
-      <text x="${x + bw - 1}" y="${100 - Math.max(hs, hc) - 5}" text-anchor="middle" font-size="11" fill="#8a9ab0">${tm.scored[i]}/${tm.conceded[i]}</text><text x="${x + bw - 1}" y="118" text-anchor="middle" font-size="10.5" fill="#8a9ab0">${p}</text>`; });
+    g += `<rect x="${x}" y="${100 - hs}" width="${bw - 2}" height="${hs}" rx="3" fill="#ffd84a"/><rect x="${x + bw}" y="${100 - hc}" width="${bw - 2}" height="${hc}" rx="3" fill="#ff7b6b"/>
+      <text x="${x + bw - 1}" y="${100 - Math.max(hs, hc) - 5}" text-anchor="middle" font-size="11" fill="#a8c4b3">${tm.scored[i]}/${tm.conceded[i]}</text><text x="${x + bw - 1}" y="118" text-anchor="middle" font-size="10.5" fill="#a8c4b3">${p}</text>`; });
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Bramki zdobyte i stracone w przedziałach czasowych">${g}</svg>`;
 }
 function radarSvg(series) { // series: [{label,color,vals:{axis:0-100}}]
   const axes = Object.keys(series[0].vals), n = axes.length, cx = 150, cy = 128, R = 88, pt = (i, v) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / n; return [cx + Math.cos(a) * R * (v / 100), cy + Math.sin(a) * R * (v / 100)]; };
-  let g = [25, 50, 75, 100].map((lv) => `<polygon points="${axes.map((_, i) => pt(i, lv).join(",")).join(" ")}" fill="none" stroke="#232f3d" stroke-width="1"/>`).join("");
-  axes.forEach((ax, i) => { const [x, y] = pt(i, 100), [lx, ly] = pt(i, 122); g += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#232f3d"/><text x="${lx}" y="${ly + 4}" text-anchor="middle" font-size="11.5" fill="#8a9ab0">${ax}</text>`; });
+  let g = [25, 50, 75, 100].map((lv) => `<polygon points="${axes.map((_, i) => pt(i, lv).join(",")).join(" ")}" fill="none" stroke="rgba(238,243,234,.16)" stroke-width="1"/>`).join("");
+  axes.forEach((ax, i) => { const [x, y] = pt(i, 100), [lx, ly] = pt(i, 122); g += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="rgba(238,243,234,.16)"/><text x="${lx}" y="${ly + 4}" text-anchor="middle" font-size="11.5" fill="#a8c4b3">${ax}</text>`; });
   for (const s of series) g += `<polygon points="${axes.map((ax, i) => pt(i, s.vals[ax] ?? 0).join(",")).join(" ")}" fill="${s.color}" fill-opacity=".22" stroke="${s.color}" stroke-width="2" stroke-linejoin="round"/>` + axes.map((ax, i) => { const [x, y] = pt(i, s.vals[ax] ?? 0); return `<circle cx="${x}" cy="${y}" r="2.8" fill="${s.color}"/>`; }).join("");
   return `<svg viewBox="0 0 300 256" width="100%" style="max-width:420px;display:block;margin:0 auto" role="img" aria-label="Wykres radarowy stylu gry">${g}</svg>`;
 }
-const TREND = [["poss", "Posiadanie %", "#60a5fa"], ["shots", "Strzały", "#34d399"], ["shotsAg", "Strzały rywali", "#f87171"], ["gf", "Bramki zdobyte", "#34d399"], ["ga", "Bramki stracone", "#f87171"], ["passAcc", "Celność podań %", "#a78bfa"]];
+const TREND = [["poss", "Posiadanie %", "#8cb8ff"], ["shots", "Strzały", "#ffd84a"], ["shotsAg", "Strzały rywali", "#ff7b6b"], ["gf", "Bramki zdobyte", "#ffd84a"], ["ga", "Bramki stracone", "#ff7b6b"], ["passAcc", "Celność podań %", "#d5b8ff"]];
 function trendSvg(series, key, color, avg) {
   const pts = series.map((s, i) => [i, s[key]]).filter(([, v]) => v != null);
   if (pts.length < 2) return `<p class="mini">Za mało meczów, by pokazać trend.</p>`;
   const W = 340, H = 150, L = 26, B = 22, T = 10, vals = pts.map((p) => p[1]).concat(avg != null ? [avg] : []), lo = Math.min(...vals), hi = Math.max(...vals), pad = (hi - lo) * 0.15 || 1, y0 = lo - pad, y1 = hi + pad;
   const x = (i) => L + (i * (W - L - 8)) / Math.max(1, series.length - 1), y = (v) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
   const mean = pts.reduce((a, p) => a + p[1], 0) / pts.length;
-  let g = [y1 - pad / 2, (y0 + y1) / 2, y0 + pad / 2].map((v) => `<line x1="${L}" x2="${W - 8}" y1="${y(v)}" y2="${y(v)}" stroke="#232f3d"/><text x="${L - 4}" y="${y(v) + 3}" text-anchor="end" font-size="9.5" fill="#8a9ab0">${Math.round(v * 10) / 10}</text>`).join("");
-  if (avg != null) g += `<line x1="${L}" x2="${W - 8}" y1="${y(avg)}" y2="${y(avg)}" stroke="#fbbf24" stroke-dasharray="4 4" stroke-width="1.2"/>`;
+  let g = [y1 - pad / 2, (y0 + y1) / 2, y0 + pad / 2].map((v) => `<line x1="${L}" x2="${W - 8}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(238,243,234,.16)"/><text x="${L - 4}" y="${y(v) + 3}" text-anchor="end" font-size="9.5" fill="#a8c4b3">${Math.round(v * 10) / 10}</text>`).join("");
+  if (avg != null) g += `<line x1="${L}" x2="${W - 8}" y1="${y(avg)}" y2="${y(avg)}" stroke="#ffa45c" stroke-dasharray="4 4" stroke-width="1.2"/>`;
   g += `<polyline points="${pts.map(([i, v]) => `${x(i)},${y(v)}`).join(" ")}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`;
   g += pts.map(([i, v]) => `<circle cx="${x(i)}" cy="${y(v)}" r="3.6" fill="${color}"><title>${esc(series[i].home ? "d" : "w")} ${esc(series[i].opp)} ${series[i].gf}:${series[i].ga} · ${v}</title></circle>`).join("");
-  g += series.map((s, i) => (series.length <= 12 || i % 2 === 0) ? `<text x="${x(i)}" y="${H - 6}" text-anchor="middle" font-size="9.5" fill="#8a9ab0">${s.round ?? i + 1}</text>` : "").join("");
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Trend w kolejnych kolejkach">${g}</svg><div class="legend"><span><i style="background:${color}"></i>wartość w meczu (kolejka na osi)</span>${avg != null ? `<span><i style="background:#fbbf24"></i>średnia ligi ${Math.round(avg * 10) / 10}</span>` : ""}<span>średnia drużyny ${Math.round(mean * 10) / 10}</span></div>`;
+  g += series.map((s, i) => (series.length <= 12 || i % 2 === 0) ? `<text x="${x(i)}" y="${H - 6}" text-anchor="middle" font-size="9.5" fill="#a8c4b3">${s.round ?? i + 1}</text>` : "").join("");
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Trend w kolejnych kolejkach">${g}</svg><div class="legend"><span><i style="background:${color}"></i>wartość w meczu (kolejka na osi)</span>${avg != null ? `<span><i style="background:#ffa45c"></i>średnia ligi ${Math.round(avg * 10) / 10}</span>` : ""}<span>średnia drużyny ${Math.round(mean * 10) / 10}</span></div>`;
 }
-const TYPE_DEF = [["open", "Gra otwarta", "#60a5fa"], ["head", "Główki", "#34d399"], ["set", "Stałe fragmenty", "#fbbf24"], ["pen", "Karne", "#f472b6"], ["long", "Z dystansu", "#a78bfa"], ["counter", "Z kontry", "#fb923c"], ["own", "Samobójcze rywali", "#64748b"]];
+const TYPE_DEF = [["open", "Gra otwarta", "#8cb8ff"], ["head", "Główki", "#ffd84a"], ["set", "Stałe fragmenty", "#ffa45c"], ["pen", "Karne", "#ff9fcf"], ["long", "Z dystansu", "#d5b8ff"], ["counter", "Z kontry", "#7fe0c9"], ["own", "Samobójcze rywali", "#64748b"]];
 async function openTeam(id) {
   view = "teams"; clearInterval(timer); clearTimeout(timer); timer = null;
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.v === "teams"));
@@ -436,7 +1054,7 @@ async function openTeam(id) {
     else {
       const defs = P?.defs || [];
       if (p.tags.length) h += `<div style="margin:2px 0 12px">${p.tags.map((x) => `<span class="tag">${esc(x)}</span>`).join("")}</div>`;
-      if (p.radar) h += `<div class="card"><h3 style="margin-top:0">Charakter drużyny na tle ligi</h3>${radarSvg([{ label: d.team.name, color: "#34d399", vals: p.radar }])}<p class="mini" style="text-align:center;margin:6px 0 0">Im dalej od środka, tym lepiej na tle ligi (100 = najlepsza w lidze). Atak: bramki, strzały, skuteczność · Obrona: stracone bramki i strzały rywali · Kontrola: posiadanie i podania · Dyscyplina: mało fauli i kartek · Końcówki: bramki po 75. min · Charakter: punkty po straconym/zdobytym pierwszym golu, dom i wyjazd.</p></div>`;
+      if (p.radar) h += `<div class="card"><h3 style="margin-top:0">Charakter drużyny na tle ligi</h3>${radarSvg([{ label: d.team.name, color: "#ffd84a", vals: p.radar }])}<p class="mini" style="text-align:center;margin:6px 0 0">Im dalej od środka, tym lepiej na tle ligi (100 = najlepsza w lidze). Atak: bramki, strzały, skuteczność · Obrona: stracone bramki i strzały rywali · Kontrola: posiadanie i podania · Dyscyplina: mało fauli i kartek · Końcówki: bramki po 75. min · Charakter: punkty po straconym/zdobytym pierwszym golu, dom i wyjazd.</p></div>`;
       h += `<div class="grid2 stack"><div class="card"><h3 style="margin-top:0;color:var(--acc)">Mocne strony</h3>${p.strengths.length ? `<ul class="sw g">${p.strengths.map((s) => { const [a, b] = s.split(" — "); return `<li>${esc(a)}<small>${esc(b)}</small></li>`; }).join("")}</ul>` : `<p class="mini">Brak wyraźnych przewag nad resztą ligi.</p>`}</div>
         <div class="card"><h3 style="margin-top:0;color:var(--red)">Słabe strony</h3>${p.weaknesses.length ? `<ul class="sw w">${p.weaknesses.map((s) => { const [a, b] = s.split(" — "); return `<li>${esc(a)}<small>${esc(b)}</small></li>`; }).join("")}</ul>` : `<p class="mini">Brak wyraźnych słabości na tle ligi.</p>`}</div></div>`;
       h += `<div class="card ai" id="aibox"><h3 style="margin-top:0">Opis stylu gry</h3><button class="btn pri" id="aigo">Wygeneruj opis (AI)</button> <span class="mini">na podstawie statystyk drużyny · ok. 30 s</span></div>`;
@@ -445,7 +1063,7 @@ async function openTeam(id) {
       if (p.similar?.length) h += `<div class="card"><h3 style="margin-top:0">Gra podobnie do…</h3>${p.similar.map((x) => `<div class="sim" data-open="${x.id}">${badge(x.name, 30)}<span class="sn">${esc(x.name)}</span><div class="sb"><i style="width:${x.sim}%"></i></div><b>${x.sim}%</b></div>`).join("")}
         <h3>Najmniej podobna do</h3>${(p.different || []).map((x) => `<div class="sim" data-open="${x.id}">${badge(x.name, 30)}<span class="sn">${esc(x.name)}</span><div class="sb"><i style="width:${x.sim}%;background:var(--red)"></i></div><b>${x.sim}%</b></div>`).join("")}
         <p class="mini" style="margin:8px 0 0">Podobieństwo stylu liczone z 14 statystyk (m.in. strzały, posiadanie, podania, odbiory, faule, bramki po 75. min). 100% = identyczny profil.</p></div>`;
-      h += `<div class="card"><h3 style="margin-top:0">Kiedy pada bramka (zdobyte / stracone)</h3>${timingSvg(p.timing, ["1–15", "16–30", "31–45", "46–60", "61–75", "76–90"])}<div class="legend"><span><i style="background:#34d399"></i>zdobyte</span><span><i style="background:#f87171"></i>stracone</span></div></div>`;
+      h += `<div class="card"><h3 style="margin-top:0">Kiedy pada bramka (zdobyte / stracone)</h3>${timingSvg(p.timing, ["1–15", "16–30", "31–45", "46–60", "61–75", "76–90"])}<div class="legend"><span><i style="background:#ffd84a"></i>zdobyte</span><span><i style="background:#ff7b6b"></i>stracone</span></div></div>`;
       const tt = p.types, tot = Math.max(1, tt.total);
       if (tt.total) { const segs = TYPE_DEF.map(([k, l, c]) => [k, l, c, tt[k] || 0]).filter((x) => x[3]);
         h += `<div class="card"><h3 style="margin-top:0">Jak strzela bramki</h3><div class="stack1">${segs.map(([, , c, n]) => `<i style="width:${(n / tot) * 100}%;background:${c}"></i>`).join("")}</div><div class="legend">${segs.map(([, l, c, n]) => `<span><i style="background:${c}"></i>${l}: ${n}</span>`).join("")}</div></div>`; }
@@ -456,10 +1074,14 @@ async function openTeam(id) {
         return `<div class="mr"><div class="mt"><span>${esc(df.label)}</span><b>${fmtV(df.fmt, v)}</b></div><div class="mbar ${cls}"><i style="width:${Math.max(4, pc ?? 0)}%"></i></div><div class="ml"><span>${rk}. w lidze</span><span>średnia ligi ${fmtV(df.fmt, df.avg)}</span></div></div>`; }).join("") + `</div>`;
       h += `<p class="mini">Wszystkie wartości to średnie z rozegranych meczów sezonu (${p.withData} z ${p.matches} meczów ze szczegółowymi danymi). Pasek pokazuje pozycję na tle ligi.</p>`;
     }
+    if (d.tips) { const T = d.tips, pc1 = (x) => (x == null ? "–" : pct(x));
+      h += `<div class="card"><h3 style="margin-top:0">Jak model typuje tę drużynę</h3><div class="kpis" style="grid-template-columns:repeat(3,1fr)"><div class="kpi"><b>${pct(T.acc)}</b><span>trafionych (${T.hit} z ${T.n})</span></div><div class="kpi"><b>${pc1(T.favAcc)}</b><span>gdy stawia na nią (${T.favN})</span></div><div class="kpi"><b>${pc1(T.undAcc)}</b><span>gdy stawia przeciw (${T.undN})</span></div></div>
+        <h3>Ostatnie typy (od najnowszego)</h3><div class="chips">${T.recent.map((m) => `<div class="chip ${m.ok ? "Z" : "P"}" title="${esc(m.home)} ${m.res[0]}:${m.res[1]} ${esc(m.away)}, typ ${m.pick} (${m.score[0]}:${m.score[1]})">${m.ok ? "✓" : "✗"}</div>`).join("")}</div>
+        <p class="mini" style="margin:8px 0 0">Test wsteczny: model typuje każdą kolejkę znając tylko wcześniejsze mecze. Pokazuje, czy ta drużyna jest dla modelu przewidywalna. Ostatnie typy: ✓ trafiony, ✗ chybiony.</p></div>`; }
     if (d.unavailable.length) h += `<div class="card"><h3 style="margin-top:0">Niedostępni</h3>` + d.unavailable.map((u) => `<div style="padding:3px 0"><span class="tag ${u.type === "zawieszenie" ? "sus" : "inj"}">${u.type}</span>${esc(u.name)} <span class="mini">– ${esc(u.reason)}${u.until ? ", do " + esc(u.until) : ", brak daty powrotu"}</span></div>`).join("") + `</div>`;
     if (d.scorers.length) h += `<div class="card"><h3 style="margin-top:0">Najlepsi strzelcy w lidze</h3>` + d.scorers.map((s) => `<div class="pl" style="grid-template-columns:1fr auto"><div>${esc(s.name)}</div><div class="v">${s.goals} goli · ${s.assists} asyst</div></div>`).join("") + `</div>`;
     const nAi = d.squad.filter((x) => x.ai).length;
-    h += `<div class="card"><h3 style="margin-top:0">Kadra · wartość ${mlnE(d.squadValue)}</h3>${nAi ? `<p class="mini" style="margin:-4px 0 4px">Pod kwotą Transfermarkt: wycena modelu AI (${nAi} z ${d.squad.length} zawodników). Zielona – AI wycenia wyraźnie wyżej, czerwona – niżej. Kliknij zawodnika, by zobaczyć szczegóły.</p>` : ""}` + order.filter((g) => groups[g]).map((g) => `<div class="mini" style="margin-top:10px;text-transform:uppercase;letter-spacing:.08em">${g}</div>` + groups[g].map((x) => `<div class="pl"${x.ai ? ` data-pl="${x.id}"` : ""}><div class="mut">${x.shirt ?? ""}</div><div>${esc(x.name)}${x.captain ? " ©" : ""} <span class="mini">${esc(x.age ? x.age + " l." : "")}</span></div><div class="v" style="text-align:right">${mlnE(x.value)}${x.ai ? `<div class="aiv ${aiCls(x.ai.mv, x.value)}">AI ${mlnE(x.ai.mv)}</div>` : ""}</div></div>`).join("")).join("") + `</div>`;
+    h += `<div class="card"><h3 style="margin-top:0">Kadra · wartość ${mlnE(d.squadValue)}</h3>${nAi ? `<p class="mini" style="margin:-4px 0 4px">Pod kwotą Transfermarkt: wycena modelu AI (${nAi} z ${d.squad.length} zawodników). Zielona – AI wycenia wyraźnie wyżej, czerwona – niżej. Kliknij zawodnika, by zobaczyć szczegóły.</p>` : ""}` + order.filter((g) => groups[g]).map((g) => `<div class="grp">${g}</div>` + groups[g].map((x) => `<div class="pl"${x.ai ? ` data-pl="${x.id}"` : ""}><div class="mut">${x.shirt ?? ""}</div><div>${esc(x.name)}${x.captain ? " ©" : ""} <span class="mini">${esc(x.age ? x.age + " l." : "")}</span></div><div class="v" style="text-align:right">${mlnE(x.value)}${x.ai ? `<div class="aiv ${aiCls(x.ai.mv, x.value)}">AI ${mlnE(x.ai.mv)}</div>` : ""}</div></div>`).join("")).join("") + `</div>`;
     app.innerHTML = h + `<p class="mini">Źródło: Transfermarkt (wartości rynkowe, kontuzje, statystyki meczów). Kontuzje i zawieszenia sprawdzane dla 22 najcenniejszych zawodników.</p>`;
     $("#bk").onclick = () => go("teams");
     if ($("#aigo")) $("#aigo").onclick = () => runAi(id);
@@ -497,7 +1119,7 @@ async function showCompare() {
       const gr = {}; for (const df of P.defs) (gr[df.group] ||= []).push(df);
       $("#cres").innerHTML = `<div class="card"><div class="big"><div class="t">${badge(A.name, 48)}<div class="n">${esc(A.name)}</div></div><div class="s" style="font-size:22px;color:var(--mut)">vs</div><div class="t">${badge(B.name, 48)}<div class="n">${esc(B.name)}</div></div></div>
         <div class="grid2" style="margin-top:10px"><div>${A.tags.map((x) => `<span class="tag">${esc(x)}</span>`).join("")}</div><div style="text-align:right">${B.tags.map((x) => `<span class="tag">${esc(x)}</span>`).join("")}</div></div>
-        ${A.radar && B.radar ? `<div style="margin-top:8px">${radarSvg([{ label: A.name, color: "#34d399", vals: A.radar }, { label: B.name, color: "#60a5fa", vals: B.radar }])}<div class="legend" style="justify-content:center"><span><i style="background:#34d399"></i>${tn(A.name, 16)}</span><span><i style="background:#60a5fa"></i>${tn(B.name, 16)}</span></div></div>` : ""}</div>`
+        ${A.radar && B.radar ? `<div style="margin-top:8px">${radarSvg([{ label: A.name, color: "#ffd84a", vals: A.radar }, { label: B.name, color: "#8cb8ff", vals: B.radar }])}<div class="legend" style="justify-content:center"><span><i style="background:#ffd84a"></i>${tn(A.name, 16)}</span><span><i style="background:#8cb8ff"></i>${tn(B.name, 16)}</span></div></div>` : ""}</div>`
         + Object.entries(gr).map(([g, ds]) => `<div class="card"><h3 style="margin-top:0">${esc(g)}</h3>${cmpRows(ds, A, B)}</div>`).join("")
         + `<div class="grid2 stack"><div class="card">${sw(A)}</div><div class="card">${sw(B)}</div></div><p class="mini">Zielona wartość = lepszy wynik w kategorii (cechy stylu, np. posiadanie, bez oceny). Średnie z meczów sezonu.</p>`; };
     $("#ca").onchange = draw; $("#cb").onchange = draw; draw();
@@ -507,14 +1129,22 @@ async function showCompare() {
 function go(v) {
   view = v; clearInterval(timer); clearTimeout(timer); timer = null;
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
+  const nba = v === "nba"; $("#cname").textContent = nba ? "NBA" : COMPS[COMP].name; $("#cs").style.display = nba ? "none" : "";
+  $(".ttl p").textContent = nba ? "Model, kursy i test wsteczny" : "Jak grają drużyny: styl, mocne i słabe strony";
   window.scrollTo({ top: 0 });
-  ({ live: showLive, round: showRound, table: showTable, teams: showTeams, cmp: showCompare }[v] || showTable)();
+  ({ live: showLive, round: showRound, fc: showForecasts, table: showTable, teams: showTeams, cmp: showCompare, nba: showNba, game: showGame, an: showArticles }[v] || showTable)();
 }
 document.querySelectorAll("nav button").forEach((b) => b.onclick = () => go(b.dataset.v));
 document.querySelectorAll("#cs button").forEach((b) => b.onclick = () => { if (b.dataset.c !== COMP) setComp(b.dataset.c); });
 setComp(COMP, false);
+$("#sbtn").onclick = openSearch;
+$("#gbtn").onclick = () => go("game");
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-loadCrests().finally(() => go("live"));
+loadCrests().finally(() => {
+  const v = new URLSearchParams(location.search).get("v");
+  const qa = new URLSearchParams(location.search).get("a"); if (v === "an" && qa) artOpen = qa;
+  if (v === "tips") { tabMode = "tips"; go("table"); } else go(v === "fc" ? "fc" : v === "an" ? "an" : "live");
+});
 </script>
 </body>
 </html>

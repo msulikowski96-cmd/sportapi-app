@@ -1093,7 +1093,7 @@ function teamTips(season, clubId) { // jak model trafiał mecze tej drużyny (te
 // --- baza: typ zapisany przed meczem (aktualizowany najpóźniej 1 h przed startem), potem rozliczany ---
 const DB_URL = process.env.DATABASE_URL;
 const MEM_DB = { tips: new Map(), kv: new Map(), pushSubs: new Map() };
-if (!DB_URL) console.warn("[AI Studio] DATABASE_URL not set — using in-memory store (data will not persist across restarts)");
+if (!DB_URL) console.warn("[db] Brak DATABASE_URL – dane (typy, subskrypcje push) trzymane w pamięci i znikną po restarcie");
 
 function memSql(query, params = []) {
   const q = query.replace(/\s+/g, " ").trim();
@@ -2309,13 +2309,69 @@ async function withFs(fsFn, oldFn) {
   if (r.status !== 200) return { status: r.status, data: { error: `Flashscore: ${fsErr.message} · SportAPI7: ${r.data?.error || r.status}` } };
   return r;
 }
-function send(res, status, obj) {
+function send(res, status, obj, extra = {}) {
   // CORS: strona na GitHub Pages pobiera dane z tego serwera (API jest tylko do odczytu)
-  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*" });
+  if (res.headersSent) return res.end();
+  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff", ...extra });
   res.end(JSON.stringify(obj));
 }
+// Komunikat błędu dla klienta: nasze HttpErr przechodzą dosłownie, inne (TypeError, błędy sieci itp.) – ogólny komunikat, szczegóły w logu.
+function errBody(e) {
+  if (e instanceof HttpErr) return { status: e.status || 502, error: String(e.message || e) };
+  console.error("[api]", e?.stack || e);
+  return { status: 502, error: e?.name === "TimeoutError" ? "Źródło danych nie odpowiada. Spróbuj później." : "Błąd serwera lub źródła danych. Spróbuj później." };
+}
 
-async function route(p, qs = new URLSearchParams()) {
+// ---------- endpointy administracyjne (wymagają ADMIN_TOKEN) ----------
+const ADMIN_TOKEN = process.env.ADMIN_TOKEN || "";
+function isAdmin(token) {
+  if (!ADMIN_TOKEN || !token) return false;
+  const a = crypto.createHash("sha256").update(String(token)).digest(), b = crypto.createHash("sha256").update(ADMIN_TOKEN).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+function requireAdmin(qs, headers = {}) {
+  if (!ADMIN_TOKEN) throw new HttpErr(403, "Endpoint administracyjny jest wyłączony (brak zmiennej ADMIN_TOKEN na serwerze).");
+  const auth = String(headers.authorization || "").replace(/^Bearer\s+/i, "");
+  if (!isAdmin(headers["x-admin-token"] || auth || qs.get("token"))) throw new HttpErr(401, "Brak uprawnień.");
+}
+
+// ---------- limit zapytań na IP (w pamięci, okno stałe) ----------
+// general: wszystkie /api/*; heavy: endpointy zużywające limity płatnych API lub AI.
+const RATE = { general: { max: Number(process.env.RATE_GENERAL || 120), win: 60000 }, heavy: { max: Number(process.env.RATE_HEAVY || 20), win: 10 * 60000 } };
+const HEAVY = [/^\/api\/day\//, /^\/api\/heatmap\//, /^\/api\/event\/\d+/, /^\/api\/profile-ai\//, /^\/api\/recap/, /^\/api\/live-analysis\//, /^\/api\/push\/test$/];
+const rateHits = new Map(); // "kind:ip" -> { n, reset }
+function clientIp(req) {
+  // Render stoi za Cloudflare, który zawsze nadpisuje CF-Connecting-IP prawdziwym adresem klienta (ustaw TRUST_CF_IP=0, jeśli nie ma Cloudflare).
+  if (process.env.TRUST_CF_IP !== "0" && req.headers["cf-connecting-ip"]) return String(req.headers["cf-connecting-ip"]).trim();
+  // inaczej (np. Cloud Run) X-Forwarded-For: ufamy tylko wpisowi dodanemu przez nasze proxy (TRUST_PROXY_HOPS od końca)
+  const hops = Number(process.env.TRUST_PROXY_HOPS ?? 1);
+  const xff = String(req.headers["x-forwarded-for"] || "").split(",").map((x) => x.trim()).filter(Boolean);
+  if (hops > 0 && xff.length) return xff[Math.max(0, xff.length - hops)];
+  return req.socket?.remoteAddress || "?";
+}
+function rateCheck(kind, ip, now = Date.now()) { // zwraca liczbę sekund do odblokowania albo 0
+  const cfg = RATE[kind], k = kind + ":" + ip;
+  let e = rateHits.get(k);
+  if (!e || now >= e.reset) { e = { n: 0, reset: now + cfg.win }; rateHits.set(k, e); }
+  e.n++;
+  return e.n > cfg.max ? Math.ceil((e.reset - now) / 1000) : 0;
+}
+
+// ---------- sprzątanie pamięci (cache bez końca rosły na małej instancji) ----------
+function pruneMap(map, { max = 5000, maxAgeMs = Infinity, now = Date.now(), at = (v) => v?.t } = {}) {
+  for (const [k, v] of map) { const t = at(v); if (typeof t === "number" && now - t > maxAgeMs) map.delete(k); }
+  if (map.size > max) { let drop = map.size - max; for (const k of map.keys()) { if (drop-- <= 0) break; map.delete(k); } } // najstarsze wstawione
+  return map.size;
+}
+function pruneAll() {
+  const now = Date.now();
+  pruneMap(cache, { max: 4000, maxAgeMs: 8 * 24 * HOUR, now });
+  pruneMap(analysisCache, { max: 500, now });
+  for (const [k, e] of rateHits) if (now >= e.reset) rateHits.delete(k);
+  for (const st of Object.values(STATE)) if (st?.GAMES?.map) pruneMap(st.GAMES.map, { max: 3000, now });
+}
+
+async function route(p, qs = new URLSearchParams(), headers = {}) {
   let m;
   if (p === "/api/status") {
     return { status: 200, data: { transfermarkt: { ok: Date.now() >= CS().tmFailUntil }, flashscore: { remaining: fsLeft, resetAt: fsLeft === null ? null : new Date(fsResetAt).toISOString(), limit: 30 }, seed: SEED?.savedAt || null, telegram: !!(TG_TOKEN && TG_CHAT), aiLastHour: analysisLog.filter((t) => Date.now() - t < HOUR).length, lastTick: lastTickInfo } };
@@ -2324,7 +2380,7 @@ async function route(p, qs = new URLSearchParams()) {
   if (p === "/api/leaders") return { status: 200, data: await leadersRoute() };
   if ((m = p.match(/^\/api\/preview\/tm-(\d+)$/))) return { status: 200, data: await previewPage(m[1]) };
   if (p === "/api/tick") return { status: 200, data: await tick() };
-  if (p === "/api/telegram-test") { await tgSend("✅ Ekstraklasa: powiadomienia Telegram działają."); return { status: 200, data: { ok: true } }; }
+  if (p === "/api/telegram-test") { requireAdmin(qs, headers); await tgSend("✅ Ekstraklasa: powiadomienia Telegram działają."); return { status: 200, data: { ok: true } }; }
   if ((m = p.match(/^\/api\/team\/tm-(\d+)$/))) return { status: 200, data: await teamPage(m[1]) };
   if (p === "/api/table") {
     return withFs(async () => {
@@ -2375,14 +2431,14 @@ async function route(p, qs = new URLSearchParams()) {
     const list = await afCall(`/fixtures?date=${m[1]}&timezone=Europe/Warsaw`, 120000);
     return { status: 200, data: { source: "api-football", events: afLeague(list) } };
   }
-  if ((m = p.match(/^\/api\/event\/(fs-[A-Za-z0-9]+|tm-\d+|af-\d+|\d+)(?:\/(stats|lineups|incidents))?$/))) {
+  if ((m = p.match(/^\/api\/event\/(fs-[A-Za-z0-9]+|tm-\d{1,12}|af-\d{1,12}|\d{1,12})(?:\/(stats|lineups|incidents))?$/))) {
     if (m[1].startsWith("fs-")) return { status: 200, data: await fsEventRoute(m[1].slice(3), m[2]) };
     if (m[1].startsWith("tm-")) return { status: 200, data: await tmEventRoute(m[1].slice(3), m[2]) };
     if (m[1].startsWith("af-")) return { status: 200, data: await afEventRoute(m[1].slice(3), m[2]) };
     const sub = { stats: "/statistics", lineups: "/lineups", incidents: "/incidents" }[m[2]] || "";
     return callApi(`/api/v1/event/${m[1]}${sub}`, m[2] ? 3600000 : 120000);
   }
-  if ((m = p.match(/^\/api\/heatmap\/(\d+)\/(\d+)$/))) {
+  if ((m = p.match(/^\/api\/heatmap\/(\d{1,12})\/(\d{1,12})$/))) {
     return callApi(`/api/v1/event/${m[1]}/player/${m[2]}/heatmap`, 3600000);
   }
   if ((m = p.match(/^\/api\/profile-ai\/tm-(\d+)$/))) return { status: 200, data: await profileAi(m[1]) };
@@ -2394,6 +2450,8 @@ async function route(p, qs = new URLSearchParams()) {
   if (p === "/api/profiles") return { status: 200, data: await profilesRoute() };
   if ((m = p.match(/^\/api\/recap(?:\/(\d+))?$/))) return { status: 200, data: await recapRoute(m[1] ? +m[1] : undefined) };
   if ((m = p.match(/^\/api\/live-analysis\/tm-(\d+)$/))) return { status: 200, data: await liveRoute(m[1]) };
+  if (p === "/api/learn" && qs.get("exp") === "1") requireAdmin(qs, headers);
+  if (p === "/api/learn" && qs.get("run") === "1") requireAdmin(qs, headers);
   if (p === "/api/learn" && qs.get("exp") === "1") return { status: 200, data: await learnExperiment() };
   if (p === "/api/learn") { await loadLearn(); if (qs.get("run") === "1") learnJob(true).catch(() => {}); return { status: 200, data: learnState() }; }
   if ((m = p.match(/^\/api\/markets\/tm-(\d+)$/))) return { status: 200, data: await marketsRoute(m[1]) };
@@ -2418,36 +2476,69 @@ const STATIC = {
   "/icon-192.png": { file: "icon-192.png", type: "image/png" },
   "/icon-512.png": { file: "icon-512.png", type: "image/png" },
 };
-const server = http.createServer(async (req, res) => {
-  const u = new URL(req.url, `http://${req.headers.host}`), p = u.pathname;
+const SEC_HEADERS = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin", "X-Frame-Options": "SAMEORIGIN" };
+async function handle(req, res) {
+  // stała baza: nagłówek Host pochodzi od klienta i błędny (np. "a b") wywracał new URL() i cały proces
+  let u;
+  try { u = new URL(req.url || "/", "http://localhost"); } catch { return send(res, 400, { error: "Nieprawidłowy adres" }); }
+  const p = u.pathname;
   const c = COMPS[u.searchParams.get("c")] ? u.searchParams.get("c") : "PL1";
 
+  if (p.startsWith("/api/")) {
+    const ip = clientIp(req);
+    const wait = rateCheck("general", ip) || (HEAVY.some((re) => re.test(p)) ? rateCheck("heavy", ip) : 0);
+    if (wait) return send(res, 429, { error: `Za dużo zapytań. Spróbuj ponownie za ${wait} s.` }, { "Retry-After": String(wait), "Access-Control-Allow-Origin": "*" });
+  }
   if (p.startsWith("/api/push/")) {
     res.setHeader("Access-Control-Allow-Origin", "*"); res.setHeader("Access-Control-Allow-Headers", "Content-Type"); res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
     if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
     try {
       let raw = ""; if (req.method === "POST") for await (const ch of req) { raw += ch; if (raw.length > 20000) throw new HttpErr(413, "Za duże żądanie"); }
-      return send(res, 200, await ALS.run(c, () => pushRoute(p, raw ? JSON.parse(raw) : null)));
-    } catch (e) { return send(res, e.status || 400, { error: String(e.message || e) }); }
+      let body = null;
+      if (raw) { try { body = JSON.parse(raw); } catch { throw new HttpErr(400, "Nieprawidłowy JSON"); } }
+      return send(res, 200, await ALS.run(c, () => pushRoute(p, body)));
+    } catch (e) { const b = errBody(e); return send(res, b.status, { error: b.error }); }
   }
   if (p.startsWith("/api/")) {
+    if (req.method === "OPTIONS") {
+      res.writeHead(204, { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Admin-Token", "Access-Control-Allow-Methods": "GET,OPTIONS" });
+      return res.end();
+    }
     try {
-      const r = await ALS.run(c, () => route(p, u.searchParams));
+      const r = await ALS.run(c, () => route(p, u.searchParams, req.headers));
       return send(res, r.status, r.data);
     } catch (e) {
-      return send(res, e.status || 502, { error: String(e.message || e) });
+      const b = errBody(e); return send(res, b.status, { error: b.error });
     }
   }
 
   const f = STATIC[p] || STATIC["/"];
   fs.readFile(path.join(__dirname, f.file), (err, buf) => {
     if (err) { res.writeHead(500); return res.end("Brak pliku " + f.file); }
-    res.writeHead(200, { "Content-Type": f.type, "Cache-Control": f.file === "index.html" || f.file === "sw.js" ? "no-cache" : "public, max-age=86400" });
+    res.writeHead(200, { ...SEC_HEADERS, "Content-Type": f.type, "Cache-Control": f.file === "index.html" || f.file === "sw.js" ? "no-cache" : "public, max-age=86400" });
     res.end(buf);
   });
+}
+const server = http.createServer((req, res) => {
+  handle(req, res).catch((e) => { // ostatnia linia obrony: żaden błąd w obsłudze zapytania nie zatrzymuje procesu
+    console.error("[http]", e?.stack || e);
+    try { if (!res.headersSent) send(res, 500, { error: "Błąd serwera" }); else res.end(); } catch {}
+  });
 });
+server.on("clientError", (err, socket) => { if (socket.writable) socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n"); else socket.destroy(); });
+process.on("unhandledRejection", (e) => console.error("[unhandledRejection]", e?.stack || e));
+process.on("uncaughtException", (e) => console.error("[uncaughtException]", e?.stack || e));
 
-server.listen(PORT, "0.0.0.0", () => console.log(`Ekstraklasa działa na http://0.0.0.0:${PORT}`));
-// pętla w procesie (gdy serwis nie śpi); gdy śpi – budzi go zewnętrzny ping /api/tick
-setInterval(() => { tick().catch(() => {}); }, 10 * 60000).unref();
-setTimeout(() => { tick().catch(() => {}); }, 20000).unref();
+function start(port = PORT) {
+  server.listen(port, "0.0.0.0", () => console.log(`Ekstraklasa działa na http://0.0.0.0:${server.address().port}`));
+  // pętla w procesie (gdy serwis nie śpi); gdy śpi – budzi go zewnętrzny ping /api/tick
+  setInterval(() => { tick().catch(() => {}); }, 10 * 60000).unref();
+  setTimeout(() => { tick().catch(() => {}); }, 20000).unref();
+  setInterval(pruneAll, 10 * 60000).unref();
+  return server;
+}
+if (require.main === module) start();
+
+// eksport dla testów (node --test)
+module.exports = { server, handle, route, tableFrom, fsRounds, roundNo, mergeMatches, slimFs, fsStatus, parseJson, memSql, poisPmf, lvProbs,
+  rateCheck, clientIp, pruneMap, isAdmin, errBody, HttpErr, RATE, rateHits, encryptPush, ALS };

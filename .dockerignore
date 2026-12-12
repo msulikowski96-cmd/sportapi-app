@@ -4,3 +4,6 @@ README.md
 node_modules
 firebase-public
 .firebaserc
+test
+.github
+.env

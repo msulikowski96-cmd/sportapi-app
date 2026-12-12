@@ -11,10 +11,11 @@ Serwer na Render musi więc dalej działać. Gdy Render śpi, pierwsze wczytanie
 
 ## Jednorazowa konfiguracja
 1. Wejdź na https://github.com/msulikowski96-cmd/sportapi-app/settings/pages
-2. **Source**: „Deploy from a branch”.
-3. **Branch**: `main`, folder `/ (root)` → **Save**.
+2. **Source**: „GitHub Actions” (nie „Deploy from a branch”).
+3. Workflow `pages.yml` (najpierw przenieś go z `deploy/workflows/` do `.github/workflows/` i usuń `jekyll-gh-pages.yml`, patrz `deploy/workflows/README.md`) przy każdym pushu na `main` publikuje **tylko pliki strony**
+   (`index.html`, `sw.js`, `manifest.webmanifest`, ikony). `server.js`, `fmv-values.json` i `fs-seed.json` nie trafiają na Pages.
 4. Po 1–2 minutach strona będzie pod https://msulikowski96-cmd.github.io/sportapi-app/
-   (postęp wdrożenia: zakładka **Actions** → „pages build and deployment”).
+   (postęp wdrożenia: zakładka **Actions** → „GitHub Pages”).
 
 ## Kolejne wdrożenia
 Nic nie trzeba robić: każdy push na `main` aktualizuje jednocześnie Render (serwer) i GitHub Pages (stronę).
@@ -32,5 +33,6 @@ Jeśli zmienisz adres serwera na Render, popraw `API_BASE` w `index.html`.
 
 ## Uwagi
 - Repozytorium musi być publiczne (na darmowym planie GitHub Pages nie działa z prywatnymi). Jest publiczne.
-- Na GitHub Pages trafiają wszystkie pliki z repozytorium (także `server.js` i `fmv-values.json`). Klucze API są tylko
-  w zmiennych środowiskowych Render, więc nic tajnego nie wycieka.
+- Na GitHub Pages trafiają tylko pliki strony. Repozytorium jest jednak publiczne, więc `fmv-values.json` (dane z Transfermarktu)
+  nadal można pobrać z GitHuba; jeśli ma zostać prywatne, trzymaj go poza repo (np. w zmiennej/dysku na Render).
+  Klucze API są tylko w zmiennych środowiskowych Render, więc nic tajnego nie wycieka.

@@ -15,6 +15,19 @@ Mecze na żywo, kolejki, tabela, szczegóły meczu i analiza AI (NVIDIA Nemotron
 ## Uruchomienie
 `node server.js` (Node 18+, bez zależności). `/api/status` pokazuje pozostały dzienny limit Flashscore.
 
+## Testy i CI
+`npm test` uruchamia testy `node:test` z katalogu `test/` (bez sieci i bez kluczy): tabela, kolejki, modele, atrapa bazy,
+limity zapytań i serwer HTTP. `npm run lint` sprawdza składnię. Workflow `deploy/workflows/ci.yml` (do przeniesienia do `.github/workflows/`, patrz `deploy/workflows/README.md`) robi to samo na Node 18/20/22
+i buduje obraz Dockera przy każdym pushu i PR.
+
+## Bezpieczeństwo i limity
+- **Endpointy administracyjne** (`/api/telegram-test`, `/api/learn?run=1`, `/api/learn?exp=1`) wymagają zmiennej `ADMIN_TOKEN`
+  i nagłówka `X-Admin-Token: …` (albo `Authorization: Bearer …`). Bez `ADMIN_TOKEN` są wyłączone.
+- **Limit zapytań na IP:** 120/min dla całego `/api` (`RATE_GENERAL`) i 20 na 10 min dla kosztownych endpointów, które zużywają
+  limity RapidAPI/API-Football lub AI (`RATE_HEAVY`). Po przekroczeniu serwer zwraca 429 z `Retry-After`.
+  `TRUST_PROXY_HOPS` (domyślnie 1) mówi, ilu proxy przed aplikacją ufać przy odczycie `X-Forwarded-For`.
+- Pamięci podręczne są okresowo czyszczone, a nieoczekiwane błędy nie wywracają procesu.
+
 ## Transfermarkt (źródło główne od 10.11.2026)
 Tabela, kolejki, mecze na żywo, przebieg, statystyki i składy pochodzą z JSON API Transfermarkt
 (`tmapi.transfermarkt.technology`, to samo, z którego korzysta [felipeall/transfermarkt-api](https://github.com/felipeall/transfermarkt-api)) –
@@ -59,6 +72,9 @@ Odświeżenie wycen (np. po oknie transferowym), w katalogu `transfer-/backend`:
 
 Model obejmuje zawodników 8 lig (top 5, Portugalia, Holandia, Ekstraklasa). Mediana błędu na transferach testowych to ok. 45–50%,
 więc wyceny Transfermarkt są zwykle trafniejsze. Dane pochodzą z Transfermarktu: tylko do prywatnego użytku.
+
+## Architektura
+Opis modułów i plan podziału `server.js`: `docs/ARCHITEKTURA.md`.
 
 ## GitHub Pages
 Strona może działać też pod https://msulikowski96-cmd.github.io/sportapi-app/ (dane z serwera na Render). Instrukcja: `deploy/GITHUB_PAGES.md`.

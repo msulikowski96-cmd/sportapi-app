@@ -1093,7 +1093,7 @@ function teamTips(season, clubId) { // jak model trafiał mecze tej drużyny (te
 // --- baza: typ zapisany przed meczem (aktualizowany najpóźniej 1 h przed startem), potem rozliczany ---
 const DB_URL = process.env.DATABASE_URL;
 const MEM_DB = { tips: new Map(), kv: new Map(), pushSubs: new Map() };
-if (!DB_URL) console.warn("[AI Studio] DATABASE_URL not set — using in-memory store (data will not persist across restarts)");
+if (!DB_URL) console.warn("[db] Brak DATABASE_URL – dane (typy, subskrypcje push) trzymane w pamięci i znikną po restarcie");
 
 function memSql(query, params = []) {
   const q = query.replace(/\s+/g, " ").trim();

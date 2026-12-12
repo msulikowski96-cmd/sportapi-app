@@ -16,8 +16,9 @@ Mecze na żywo, kolejki, tabela, szczegóły meczu i analiza AI (NVIDIA Nemotron
 `node server.js` (Node 18+, bez zależności). `/api/status` pokazuje pozostały dzienny limit Flashscore.
 
 ## Testy i CI
-`npm test` uruchamia testy `node:test` z katalogu `test/` (bez sieci i bez kluczy): tabela, kolejki, modele, atrapa bazy,
-limity zapytań i serwer HTTP. `npm run lint` sprawdza składnię. Workflow `deploy/workflows/ci.yml` (do przeniesienia do `.github/workflows/`, patrz `deploy/workflows/README.md`) robi to samo na Node 18/20/22
+`npm test` uruchamia testy `node:test` z katalogu `test/` (bez sieci i bez kluczy): tabela, kolejki, atrapa bazy, limity zapytań,
+serwer HTTP, model typów (Poisson / Dixon-Coles, kalibracja, dopasowanie sił drużyn, rynki dodatkowe, value betting)
+i rozliczanie typów oraz zdarzeń bukmacherskich (`test/model.test.js`, `test/settle.test.js`). `npm run lint` sprawdza składnię. Workflow `deploy/workflows/ci.yml` (do przeniesienia do `.github/workflows/`, patrz `deploy/workflows/README.md`) robi to samo na Node 18/20/22
 i buduje obraz Dockera przy każdym pushu i PR.
 
 ## Bezpieczeństwo i limity

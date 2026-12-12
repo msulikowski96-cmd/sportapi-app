@@ -103,9 +103,10 @@ test("rateCheck blokuje po przekroczeniu limitu i odblokowuje po oknie", () => {
   assert.equal(S.rateCheck("heavy", ip, t0 + S.RATE.heavy.win), 0);
 });
 
-test("clientIp ufa tylko ostatniemu wpisowi X-Forwarded-For", () => {
+test("clientIp: CF-Connecting-IP albo ostatni wpis X-Forwarded-For", () => {
   assert.equal(S.clientIp({ headers: { "x-forwarded-for": "6.6.6.6, 1.2.3.4" }, socket: {} }), "1.2.3.4");
   assert.equal(S.clientIp({ headers: {}, socket: { remoteAddress: "9.9.9.9" } }), "9.9.9.9");
+  assert.equal(S.clientIp({ headers: { "cf-connecting-ip": "5.5.5.5", "x-forwarded-for": "1.1.1.1, 2.2.2.2" }, socket: {} }), "5.5.5.5");
 });
 
 test("pruneMap usuwa stare i nadmiarowe wpisy", () => {

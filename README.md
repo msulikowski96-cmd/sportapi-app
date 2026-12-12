@@ -25,7 +25,8 @@ i buduje obraz Dockera przy każdym pushu i PR.
   i nagłówka `X-Admin-Token: …` (albo `Authorization: Bearer …`). Bez `ADMIN_TOKEN` są wyłączone.
 - **Limit zapytań na IP:** 120/min dla całego `/api` (`RATE_GENERAL`) i 20 na 10 min dla kosztownych endpointów, które zużywają
   limity RapidAPI/API-Football lub AI (`RATE_HEAVY`). Po przekroczeniu serwer zwraca 429 z `Retry-After`.
-  `TRUST_PROXY_HOPS` (domyślnie 1) mówi, ilu proxy przed aplikacją ufać przy odczycie `X-Forwarded-For`.
+  Adres klienta: `CF-Connecting-IP` (Render stoi za Cloudflare; wyłączenie: `TRUST_CF_IP=0`), a bez niego `X-Forwarded-For`
+  z `TRUST_PROXY_HOPS` (domyślnie 1) zaufanymi proxy.
 - Pamięci podręczne są okresowo czyszczone, a nieoczekiwane błędy nie wywracają procesu.
 
 ## Transfermarkt (źródło główne od 10.11.2026)

@@ -2341,7 +2341,9 @@ const RATE = { general: { max: Number(process.env.RATE_GENERAL || 120), win: 600
 const HEAVY = [/^\/api\/day\//, /^\/api\/heatmap\//, /^\/api\/event\/\d+/, /^\/api\/profile-ai\//, /^\/api\/recap/, /^\/api\/live-analysis\//, /^\/api\/push\/test$/];
 const rateHits = new Map(); // "kind:ip" -> { n, reset }
 function clientIp(req) {
-  // za proxy (Render, Cloud Run) prawdziwy adres jest w X-Forwarded-For; ufamy tylko wpisowi dodanemu przez nasze proxy
+  // Render stoi za Cloudflare, który zawsze nadpisuje CF-Connecting-IP prawdziwym adresem klienta (ustaw TRUST_CF_IP=0, jeśli nie ma Cloudflare).
+  if (process.env.TRUST_CF_IP !== "0" && req.headers["cf-connecting-ip"]) return String(req.headers["cf-connecting-ip"]).trim();
+  // inaczej (np. Cloud Run) X-Forwarded-For: ufamy tylko wpisowi dodanemu przez nasze proxy (TRUST_PROXY_HOPS od końca)
   const hops = Number(process.env.TRUST_PROXY_HOPS ?? 1);
   const xff = String(req.headers["x-forwarded-for"] || "").split(",").map((x) => x.trim()).filter(Boolean);
   if (hops > 0 && xff.length) return xff[Math.max(0, xff.length - hops)];

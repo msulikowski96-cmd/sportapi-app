@@ -1422,7 +1422,7 @@ function standingsUpTo(season, r) {
       e.p += gf > ga ? 3 : gf === ga ? 1 : 0; e.gd += gf - ga; e.gf += gf; t.set(id, e);
     }
   }
-  return [...t.values()].sort((a, b) => b.p - a.p || b.gd - a.gd || b.gf - a.gf).map((e, i) => ({ ...e, pos: i + 1 }));
+  return [...t.values()].sort((a, b) => b.p - a.p || b.gd - a.gd || b.gf - a.gf || a.name.localeCompare(b.name, "pl")).map((e, i) => ({ ...e, pos: i + 1 })); // jak w tableFrom: przy remisie nazwa, żeby kolejność nie zależała od kolejności meczów
 }
 const roundDone = (season, r) => { const ms = season.matches.filter((m) => roundNo(m.round) === r);
   return ms.length > 0 && ms.every((m) => m.status === "finished" || m.status === "postponed") && ms.some((m) => m.status === "finished"); };
@@ -2033,8 +2033,9 @@ async function sbOdds(id) {
   return odds;
 }
 // rozstrzyganie zdarzenia po meczu: k = rodzaj, h/a = gole, co/cd = rożne/kartki łącznie
+// zwraca true / false, null (brak danych do rozstrzygnięcia) albo "void" (linia całkowita trafiona dokładnie: stawka wraca, nie wygrana ani przegrana)
 function sbWon(k, r) {
-  const v = (x, line, over) => (x == null ? null : over ? x > line : x < line);
+  const v = (x, line, over) => (x == null ? null : x === line ? "void" : over ? x > line : x < line);
   switch (k.t) {
     case "1x2": return (r.h > r.a ? "1" : r.h < r.a ? "2" : "X") === k.o;
     case "dc": return k.o.includes(r.h > r.a ? "1" : r.h < r.a ? "2" : "X");
@@ -2135,7 +2136,7 @@ async function sbSettle() { // rozlicza wybrane zdarzenia po meczu (rożne i kar
     const res = { h: r.res_h, a: r.res_a, co: c1 != null && c2 != null ? c1 + c2 : null, cd: y1 != null && y2 != null ? y1 + y2 + (num(hs.gameStatistics?.redCards) || 0) + (num(as.gameStatistics?.redCards) || 0) : null };
     const won = sbWon(pk.pick.k, res);
     if (won == null && Date.now() - Date.parse(r.kickoff) < 4 * 86400000) continue; // czekamy na statystyki meczu
-    await sql(`UPDATE ai_tips SET sb_won = $3, sb_done = true WHERE comp = $1 AND match_id = $2`, [comp(), r.match_id, won]); n++;
+    await sql(`UPDATE ai_tips SET sb_won = $3, sb_done = true WHERE comp = $1 AND match_id = $2`, [comp(), r.match_id, won === "void" ? null : won]); n++; // zwrot stawki: sb_won puste, więc poza statystyką trafień
   }
   return n;
 }
@@ -2541,4 +2542,7 @@ if (require.main === module) start();
 
 // eksport dla testów (node --test)
 module.exports = { server, handle, route, tableFrom, fsRounds, roundNo, mergeMatches, slimFs, fsStatus, parseJson, memSql, poisPmf, lvProbs,
-  rateCheck, clientIp, pruneMap, isAdmin, errBody, HttpErr, RATE, rateHits, encryptPush, ALS };
+  rateCheck, clientIp, pruneMap, isAdmin, errBody, HttpErr, RATE, rateHits, encryptPush, ALS,
+  // model typów, rynki, rozliczanie i tabele (testy)
+  scoreProbs, calProbs, applyCal, outcome, fitTips, goalMarkets, sbWon, countFit, countDist, mkRows, splitTable, standingsUpTo, recOf, fsFormOf, fsStats,
+  syncTips, sbSettle, sbStats, CS, vbFair, vbSim, vbScore, TP0, setModelParams: (tp, cal) => { if (tp) TP = { ...TP0, ...tp }; if (cal) CAL = cal; PVER++; } };
